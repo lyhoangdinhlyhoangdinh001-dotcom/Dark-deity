@@ -1615,11 +1615,11 @@
             state.screenShake = Math.max(state.screenShake, 0.28);
             spawnEffect({
               type: 'ring', x1: targetUnit.x, y1: targetUnit.y,
-              color: '#fbcfe8', life: 0, maxLife: 0.48
+              color: '#fbcfe8', life: 0, maxLife: 0.38
             });
             spawnEffect({
               type: 'ring', x1: targetUnit.x, y1: targetUnit.y,
-              color: '#fbbf24', life: 0, maxLife: 0.34
+              color: '#fbbf24', life: 0, maxLife: 0.27
             });
           }
 
@@ -2845,7 +2845,7 @@
             const x2 = boardOffsetX + (ef.x2 + 0.5) * tileSize;
             const y2 = boardOffsetY + (ef.y2 + 0.5) * tileSize;
             const chargeEnd = 0.34;
-            const impactAt = 0.70;
+            const impactAt = 0.66;
             const flowerSize = Math.max(8, tileSize * 0.17);
 
             // Hàm vẽ một đóa sen phép thuật nhìn từ trên xuống.
@@ -2933,7 +2933,7 @@
               drawLotus(fx, fy, flowerSize * (1 + 0.12 * Math.sin(q * Math.PI * 6)), state.animTime * 1.8, 1);
             } else {
               // Nổ: cánh sen bung thành quầng sáng trắng-hồng và vàng.
-              const q = Math.min(1, (p - impactAt) / (1 - impactAt));
+              const q = Math.min(1, ((p - impactAt) / (1 - impactAt)) * 1.25);
               const burstAlpha = 1 - q;
               const cx = x2;
               const cy = y2;
