@@ -1591,20 +1591,26 @@
         const dx = targetUnit.x - attacker.x;
         const dy = targetUnit.y - attacker.y;
         const len = Math.max(1, Math.hypot(dx, dy));
-        attacker.lungeX = (dx / len) * 0.35;
-        attacker.lungeY = (dy / len) * 0.35;
-
         const isXiaoQiaoFanAttack = attacker.name === 'Tiểu Kiều' && attacker.weaponProp === 'fan';
+        // Đòn thường riêng của Quan Vũ: toàn bộ chuyển động được dựng bằng offset
+        // hình ảnh, không thay đổi tọa độ ô thực tế của hai đơn vị.
+        const isGuanYuAirCombo = attacker.name === 'Quan Vũ' && attacker.weaponProp === 'guandao' && !isSkill;
+        if (!isGuanYuAirCombo) {
+          attacker.lungeX = (dx / len) * 0.35;
+          attacker.lungeY = (dy / len) * 0.35;
+        }
         if (isXiaoQiaoFanAttack) playXiaoQiaoFanSound('launch');
         const fanEffect = spawnEffect({
-          type: isXiaoQiaoFanAttack ? 'xiaoqiaoLotus' : (attacker.range > 1 || isSkill ? 'projectile' : 'slash'),
+          type: isXiaoQiaoFanAttack ? 'xiaoqiaoLotus' : (isGuanYuAirCombo ? 'guanyuAirCombo' : (attacker.range > 1 || isSkill ? 'projectile' : 'slash')),
           x1: attacker.x,
           y1: attacker.y,
           x2: targetUnit.x,
           y2: targetUnit.y,
+          attacker: isGuanYuAirCombo ? attacker : null,
+          target: isGuanYuAirCombo ? targetUnit : null,
           color: isXiaoQiaoFanAttack ? '#fb7185' : (isSkill ? '#f59e0b' : attacker.weaponColor),
           life: 0,
-          maxLife: isXiaoQiaoFanAttack ? 1.75 : 0.32,
+          maxLife: isXiaoQiaoFanAttack ? 1.75 : (isGuanYuAirCombo ? 1.55 : 0.32),
           impactTriggered: false
         });
 
@@ -1717,6 +1723,9 @@
 
         if (isXiaoQiaoFanAttack) {
           // Gắn xử lý sát thương vào đúng khung hình quạt chạm mục tiêu.
+          fanEffect.onImpact = resolveImpact;
+        } else if (isGuanYuAirCombo) {
+          // Quan Vũ chỉ gây sát thương ở nhát chém thứ hai trên không.
           fanEffect.onImpact = resolveImpact;
         } else {
           resolveImpact();
@@ -2614,11 +2623,16 @@
         if (unit.hitFlash > 0) unit.hitFlash = Math.max(0, unit.hitFlash - 0.025);
 
         const bob = Math.sin(t * 4.2 + unit.bobPhase) * (tileSize * 0.045);
-        const cx = boardOffsetX + (unit.renderX + 0.5) * tileSize;
-        const cy = boardOffsetY + (unit.renderY + 0.56) * tileSize + bob;
+        const visualX = unit.visualOffsetX || 0;
+        const visualY = unit.visualOffsetY || 0;
+        const visualLift = unit.visualLift || 0;
+        const visualAlpha = unit.visualAlpha === undefined ? 1 : unit.visualAlpha;
+        const cx = boardOffsetX + (unit.renderX + visualX + 0.5) * tileSize;
+        const cy = boardOffsetY + (unit.renderY + visualY + 0.56 - visualLift) * tileSize + bob;
         const s = tileSize / 64; // hệ số tỉ lệ theo kích thước ô
 
         ctx.save();
+        ctx.globalAlpha *= visualAlpha;
 
         // Vòng chọn dưới chân nếu đang được chọn
         if (unit.uid === state.selectedUnitId) {
@@ -2858,8 +2872,8 @@
         // Thanh HP nhỏ gọn ngay phía trên đầu
         const barW = tileSize * 0.72;
         const barH = Math.max(5, tileSize * 0.09);
-        const bx = boardOffsetX + (unit.renderX + 0.5) * tileSize - barW / 2;
-        const by = boardOffsetY + (unit.renderY + 0.06) * tileSize;
+        const bx = boardOffsetX + (unit.renderX + visualX + 0.5) * tileSize - barW / 2;
+        const by = boardOffsetY + (unit.renderY + visualY + 0.06 - visualLift) * tileSize;
 
         ctx.fillStyle = 'rgba(28, 25, 23, 0.75)';
         roundRect(ctx, bx, by, barW, barH, barH / 2);
@@ -2903,7 +2917,80 @@
           }
 
           ctx.save();
-          if (ef.type === 'xiaoqiaoLotus') {
+          if (ef.type === 'guanyuAirCombo') {
+            const attacker = ef.attacker;
+            const target = ef.target;
+            if (attacker && target) {
+              const smooth = (v) => { const q = Math.max(0, Math.min(1, v)); return q * q * (3 - 2 * q); };
+              const run = smooth(p / 0.18);
+              const riseTarget = smooth((p - 0.18) / 0.18);
+              const riseAttacker = smooth((p - 0.32) / 0.16);
+              const fallTarget = smooth((p - 0.82) / 0.15);
+              const vanish = smooth((p - 0.84) / 0.10);
+              const reappear = smooth((p - 0.94) / 0.055);
+
+              // Lao tới và dừng sát đối thủ; chỉ thay đổi vị trí hiển thị.
+              attacker.visualOffsetX = (ef.x2 - ef.x1) * 0.48 * run;
+              attacker.visualOffsetY = (ef.y2 - ef.y1) * 0.48 * run;
+              // Hất đối thủ thẳng đứng, sau đó Quan Vũ bay lên ngang tầm.
+              target.visualLift = p < 0.36 ? 1.12 * riseTarget : 1.12 * (1 - fallTarget);
+              attacker.visualLift = 1.12 * riseAttacker * (1 - smooth((p - 0.84) / 0.10));
+              attacker.visualAlpha = p < 0.84 ? 1 : (1 - vanish) * (1 - reappear) + reappear;
+              if (p >= 0.94) {
+                attacker.visualOffsetX *= (1 - reappear);
+                attacker.visualOffsetY *= (1 - reappear);
+                attacker.visualLift *= (1 - reappear);
+              }
+
+              const targetCx = boardOffsetX + (target.renderX + 0.5) * tileSize;
+              const targetCy = boardOffsetY + (target.renderY + 0.56 - (target.visualLift || 0)) * tileSize;
+              const drawAirSlash = (q, second) => {
+                const alpha = Math.sin(Math.PI * Math.max(0, Math.min(1, q)));
+                if (alpha <= 0) return;
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.translate(targetCx, targetCy - tileSize * 0.12);
+                ctx.rotate(second ? -0.18 : 0.18);
+                ctx.lineCap = 'round';
+                ctx.shadowColor = '#4ade80';
+                ctx.shadowBlur = tileSize * 0.24;
+                ctx.strokeStyle = '#bbf7d0';
+                ctx.lineWidth = Math.max(3, tileSize * 0.105);
+                ctx.beginPath();
+                ctx.arc(0, 0, tileSize * 0.55, second ? Math.PI * 1.12 : Math.PI * 0.12, second ? Math.PI * 1.92 : Math.PI * 0.92);
+                ctx.stroke();
+                ctx.shadowBlur = tileSize * 0.12;
+                ctx.strokeStyle = '#16a34a';
+                ctx.lineWidth = Math.max(2, tileSize * 0.045);
+                ctx.beginPath();
+                ctx.arc(0, 0, tileSize * 0.48, second ? Math.PI * 1.12 : Math.PI * 0.12, second ? Math.PI * 1.92 : Math.PI * 0.92);
+                ctx.stroke();
+                ctx.restore();
+              };
+              if (p >= 0.49 && p <= 0.64) drawAirSlash((p - 0.49) / 0.15, false);
+              if (p >= 0.67 && p <= 0.82) drawAirSlash((p - 0.67) / 0.15, true);
+
+              // Vòng sáng dưới chân đánh dấu Quan Vũ biến mất rồi trở về ô cũ.
+              if (p >= 0.91) {
+                const q = (p - 0.91) / 0.09;
+                const ox = boardOffsetX + (ef.x1 + 0.5) * tileSize;
+                const oy = boardOffsetY + (ef.y1 + 0.82) * tileSize;
+                ctx.globalAlpha = Math.sin(Math.PI * Math.min(1, q)) * 0.9;
+                ctx.strokeStyle = '#86efac';
+                ctx.lineWidth = Math.max(2, tileSize * 0.045);
+                ctx.beginPath();
+                ctx.ellipse(ox, oy, tileSize * (0.12 + q * 0.28), tileSize * (0.045 + q * 0.09), 0, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+
+              if (p >= 0.80 && !ef.impactTriggered) {
+                // Nhát chém thứ hai chạm địch: lúc này mới xử lý sát thương.
+                ef.impactTriggered = true;
+                if (typeof ef.onImpact === 'function') ef.onImpact();
+                state.screenShake = Math.max(state.screenShake, 0.18);
+              }
+            }
+          } else if (ef.type === 'xiaoqiaoLotus') {
             const x1 = boardOffsetX + (ef.x1 + 0.5) * tileSize;
             const y1 = boardOffsetY + (ef.y1 + 0.5) * tileSize - tileSize * 0.48;
             const x2 = boardOffsetX + (ef.x2 + 0.5) * tileSize;
@@ -3058,6 +3145,15 @@
           ctx.restore();
 
           if (ef.life >= ef.maxLife) {
+            if (ef.type === 'guanyuAirCombo') {
+              [ef.attacker, ef.target].forEach((unit) => {
+                if (!unit) return;
+                unit.visualOffsetX = 0;
+                unit.visualOffsetY = 0;
+                unit.visualLift = 0;
+                unit.visualAlpha = 1;
+              });
+            }
             state.effects.splice(i, 1);
           }
         }
