@@ -1506,6 +1506,74 @@
         }
       }
 
+      // Âm thanh riêng cho đòn ném quạt của Tiểu Kiều (Web Audio, không cần tải file ngoài).
+      let xiaoQiaoAudioContext = null;
+      function playXiaoQiaoFanSound(kind) {
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          if (!xiaoQiaoAudioContext) xiaoQiaoAudioContext = new AudioContextClass();
+          const audio = xiaoQiaoAudioContext;
+          if (audio.state === 'suspended') audio.resume();
+          const now = audio.currentTime;
+          const master = audio.createGain();
+          master.gain.setValueAtTime(0.0001, now);
+          master.gain.exponentialRampToValueAtTime(kind === 'impact' ? 0.16 : 0.11, now + 0.025);
+          master.gain.exponentialRampToValueAtTime(0.0001, now + (kind === 'impact' ? 0.38 : 0.48));
+          master.connect(audio.destination);
+
+          if (kind === 'impact') {
+            // Tiếng chạm phép thuật: một tiếng bụp nhẹ và hai nốt leng keng.
+            const thump = audio.createOscillator();
+            const thumpGain = audio.createGain();
+            thump.type = 'sine';
+            thump.frequency.setValueAtTime(190, now);
+            thump.frequency.exponentialRampToValueAtTime( 70, now + 0.16);
+            thumpGain.gain.setValueAtTime(0.65, now);
+            thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+            thump.connect(thumpGain); thumpGain.connect(master);
+            thump.start(now); thump.stop(now + 0.19);
+            [880, 1320].forEach((frequency, index) => {
+              const chime = audio.createOscillator();
+              const gain = audio.createGain();
+              chime.type = 'sine';
+              chime.frequency.setValueAtTime(frequency, now + 0.035 + index * 0.045);
+              gain.gain.setValueAtTime(0.0001, now);
+              gain.gain.linearRampToValueAtTime(0.34, now + 0.07 + index * 0.045);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+              chime.connect(gain); gain.connect(master);
+              chime.start(now + 0.035 + index * 0.045);
+              chime.stop(now + 0.36);
+            });
+          } else {
+            // Tiếng vút gió pha âm thanh lấp lánh khi quạt rời tay.
+            const whoosh = audio.createOscillator();
+            const whooshGain = audio.createGain();
+            whoosh.type = 'triangle';
+            whoosh.frequency.setValueAtTime(620, now);
+            whoosh.frequency.exponentialRampToValueAtTime(1250, now + 0.18);
+            whoosh.frequency.exponentialRampToValueAtTime(420, now + 0.43);
+            whooshGain.gain.setValueAtTime(0.0001, now);
+            whooshGain.gain.linearRampToValueAtTime(0.55, now + 0.06);
+            whooshGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+            whoosh.connect(whooshGain); whooshGain.connect(master);
+            whoosh.start(now); whoosh.stop(now + 0.46);
+            const sparkle = audio.createOscillator();
+            const sparkleGain = audio.createGain();
+            sparkle.type = 'sine';
+            sparkle.frequency.setValueAtTime(1480, now + 0.04);
+            sparkle.frequency.exponentialRampToValueAtTime(760, now + 0.28);
+            sparkleGain.gain.setValueAtTime(0.0001, now);
+            sparkleGain.gain.linearRampToValueAtTime(0.2, now + 0.07);
+            sparkleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            sparkle.connect(sparkleGain); sparkleGain.connect(master);
+            sparkle.start(now + 0.04); sparkle.stop(now + 0.31);
+          }
+        } catch (error) {
+          console.warn('Không thể phát âm thanh đòn quạt:', error);
+        }
+      }
+
       function executeCombatAction(attacker, targetUnit, isSkill) {
         if (!attacker || attacker.hp <= 0 || !targetUnit || targetUnit.hp <= 0) return;
 
@@ -1526,6 +1594,7 @@
         attacker.lungeY = (dy / len) * 0.35;
 
         const isXiaoQiaoFanAttack = attacker.name === 'Tiểu Kiều' && attacker.weaponProp === 'fan';
+        if (isXiaoQiaoFanAttack) playXiaoQiaoFanSound('launch');
         const fanEffect = spawnEffect({
           type: isXiaoQiaoFanAttack ? 'xiaoqiaoFan' : (attacker.range > 1 || isSkill ? 'projectile' : 'slash'),
           x1: attacker.x,
@@ -1540,6 +1609,7 @@
 
         const resolveImpact = function () {
           if (isXiaoQiaoFanAttack) {
+            playXiaoQiaoFanSound('impact');
             // Vòng sáng chỉ xuất hiện đúng lúc quạt chạm tới mục tiêu.
             spawnEffect({
               type: 'ring', x1: targetUnit.x, y1: targetUnit.y,
