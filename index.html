@@ -1604,7 +1604,7 @@
           y2: targetUnit.y,
           color: isXiaoQiaoFanAttack ? '#fb7185' : (isSkill ? '#f59e0b' : attacker.weaponColor),
           life: 0,
-          maxLife: isXiaoQiaoFanAttack ? 2.25 : 0.32,
+          maxLife: isXiaoQiaoFanAttack ? 1.75 : 0.32,
           impactTriggered: false
         });
 
@@ -2832,7 +2832,7 @@
           ef.life += 0.016;
           const p = Math.min(1, ef.life / ef.maxLife);
           let alpha = 1 - p;
-          if (ef.type === 'xiaoqiaoLotus' && p >= 0.76 && !ef.impactTriggered) {
+          if (ef.type === 'xiaoqiaoLotus' && p >= 0.70 && !ef.impactTriggered) {
             // Sát thương chỉ được xử lý khi đóa sen chạm đất trên mục tiêu.
             ef.impactTriggered = true;
             if (typeof ef.onImpact === 'function') ef.onImpact();
@@ -2844,8 +2844,8 @@
             const y1 = boardOffsetY + (ef.y1 + 0.5) * tileSize - tileSize * 0.48;
             const x2 = boardOffsetX + (ef.x2 + 0.5) * tileSize;
             const y2 = boardOffsetY + (ef.y2 + 0.5) * tileSize;
-            const chargeEnd = 0.28;
-            const impactAt = 0.76;
+            const chargeEnd = 0.34;
+            const impactAt = 0.70;
             const flowerSize = Math.max(8, tileSize * 0.17);
 
             // Hàm vẽ một đóa sen phép thuật nhìn từ trên xuống.
