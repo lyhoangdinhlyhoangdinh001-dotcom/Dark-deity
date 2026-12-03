@@ -1592,7 +1592,8 @@
         const dy = targetUnit.y - attacker.y;
         const len = Math.max(1, Math.hypot(dx, dy));
         const isXiaoQiaoFanAttack = attacker.name === 'Tiểu Kiều' && attacker.weaponProp === 'fan';
-        const isZhugeFanAttack = attacker.name === 'Gia Cát Lượng' && attacker.weaponProp === 'feather_fan' && !isSkill;
+        // Triệu Vân dùng liên hoàn thương cho cả đòn thường và kỹ năng đơn mục tiêu.
+        const isZhaoYunSpearCombo = attacker.name === 'Triệu Vân' && attacker.weaponProp === 'spear';
         // Đòn thường riêng của Quan Vũ: toàn bộ chuyển động được dựng bằng offset
         // hình ảnh, không thay đổi tọa độ ô thực tế của hai đơn vị.
         const isGuanYuAirCombo = attacker.name === 'Quan Vũ' && attacker.weaponProp === 'guandao' && !isSkill;
@@ -1602,16 +1603,16 @@
         }
         if (isXiaoQiaoFanAttack) playXiaoQiaoFanSound('launch');
         const fanEffect = spawnEffect({
-          type: isXiaoQiaoFanAttack ? 'xiaoqiaoLotus' : (isZhugeFanAttack ? 'zhugeStarFan' : (isGuanYuAirCombo ? 'guanyuAirCombo' : (attacker.range > 1 || isSkill ? 'projectile' : 'slash'))),
+          type: isXiaoQiaoFanAttack ? 'xiaoqiaoLotus' : (isZhaoYunSpearCombo ? 'zhaoYunSpearCombo' : (isGuanYuAirCombo ? 'guanyuAirCombo' : (attacker.range > 1 || isSkill ? 'projectile' : 'slash'))),
           x1: attacker.x,
           y1: attacker.y,
           x2: targetUnit.x,
           y2: targetUnit.y,
-          attacker: (isGuanYuAirCombo || isZhugeFanAttack) ? attacker : null,
-          target: (isGuanYuAirCombo || isZhugeFanAttack) ? targetUnit : null,
-          color: isXiaoQiaoFanAttack ? '#fb7185' : (isZhugeFanAttack ? '#60a5fa' : (isSkill ? '#f59e0b' : attacker.weaponColor)),
+          attacker: isGuanYuAirCombo ? attacker : null,
+          target: isGuanYuAirCombo ? targetUnit : null,
+          color: isXiaoQiaoFanAttack ? '#fb7185' : (isSkill ? '#f59e0b' : attacker.weaponColor),
           life: 0,
-          maxLife: isXiaoQiaoFanAttack ? 1.75 : (isGuanYuAirCombo ? 1.55 : (isZhugeFanAttack ? 0.92 : 0.32)),
+          maxLife: isXiaoQiaoFanAttack ? 1.75 : (isZhaoYunSpearCombo ? 1.02 : (isGuanYuAirCombo ? 1.55 : 0.32)),
           impactTriggered: false
         });
 
@@ -1722,8 +1723,11 @@
         refreshAllUI();
         };
 
-        if (isXiaoQiaoFanAttack || isZhugeFanAttack) {
-          // Chỉ tính sát thương khi hoa sen / luồng khí chạm mục tiêu.
+        if (isXiaoQiaoFanAttack) {
+          // Gắn xử lý sát thương vào đúng khung hình quạt chạm mục tiêu.
+          fanEffect.onImpact = resolveImpact;
+        } else if (isZhaoYunSpearCombo) {
+          // Liên hoàn thương là chuỗi đòn liên tục; sát thương gốc chỉ tính một lần ở mũi thương cuối.
           fanEffect.onImpact = resolveImpact;
         } else if (isGuanYuAirCombo) {
           // Quan Vũ chỉ gây sát thương ở nhát chém thứ hai trên không.
@@ -1746,8 +1750,8 @@
         document.getElementById('combatPreviewBox').classList.add('hidden');
 
         const isXiaoQiaoFanAttack = attacker.name === 'Tiểu Kiều' && attacker.weaponProp === 'fan';
-        const isZhugeFanAttack = attacker.name === 'Gia Cát Lượng' && attacker.weaponProp === 'feather_fan' && !isSkill;
-        // Chừa khoảng nghỉ sau khi bảng xác nhận biến mất để người chơi quan sát animation.
+        // Chừa khoảng nghỉ sau khi bảng xác nhận biến mất để người chơi quan sát,
+        // rồi mới bắt đầu animation ném quạt của Tiểu Kiều.
         window.setTimeout(function () {
           if (attacker.hp > 0 && targetUnit.hp > 0) {
             executeCombatAction(attacker, targetUnit, isSkill);
@@ -1756,7 +1760,7 @@
             if (confirmBtn) confirmBtn.disabled = false;
             if (cancelBtn) cancelBtn.disabled = false;
           }
-        }, isXiaoQiaoFanAttack ? 700 : (isZhugeFanAttack ? 420 : 0));
+        }, isXiaoQiaoFanAttack ? 700 : 0);
       }
 
       function applyDamageToUnit(attacker, target, amount, isSkill) {
@@ -2765,11 +2769,6 @@
 
         // Vũ khí đặc trưng bên cạnh
         ctx.save();
-        if (unit.weaponProp === 'feather_fan' && unit.fanAttackAngle) {
-          ctx.translate(cx + 14 * s, cy + 8 * s);
-          ctx.rotate(unit.fanAttackAngle);
-          ctx.translate(-(cx + 14 * s), -(cy + 8 * s));
-        }
         ctx.strokeStyle = '#3b2818';
         ctx.fillStyle = unit.weaponColor;
         ctx.lineWidth = 1.8 * s;
@@ -2923,7 +2922,100 @@
           }
 
           ctx.save();
-          if (ef.type === 'guanyuAirCombo') {
+          if (ef.type === 'zhaoYunSpearCombo') {
+            const x1 = boardOffsetX + (ef.x1 + 0.5) * tileSize;
+            const y1 = boardOffsetY + (ef.y1 + 0.52) * tileSize;
+            const x2 = boardOffsetX + (ef.x2 + 0.5) * tileSize;
+            const y2 = boardOffsetY + (ef.y2 + 0.52) * tileSize;
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len = Math.max(1, Math.hypot(dx, dy));
+            const ux = dx / len;
+            const uy = dy / len;
+            const px = -uy;
+            const py = ux;
+            // Năm nhịp đâm nhanh dần, mỗi nhịp có vệt thương xanh bạc.
+            const thrusts = [
+              { start: 0.10, end: 0.27, reach: 0.58 },
+              { start: 0.27, end: 0.43, reach: 0.68 },
+              { start: 0.43, end: 0.58, reach: 0.76 },
+              { start: 0.58, end: 0.72, reach: 0.84 },
+              { start: 0.72, end: 0.91, reach: 0.96 }
+            ];
+            thrusts.forEach((thrust, index) => {
+              if (p < thrust.start || p > thrust.end) return;
+              const q = (p - thrust.start) / (thrust.end - thrust.start);
+              const pulse = Math.sin(Math.PI * q);
+              const reach = thrust.reach * (0.78 + 0.22 * Math.sin(q * Math.PI));
+              const startX = x1 + ux * tileSize * 0.12;
+              const startY = y1 + uy * tileSize * 0.12;
+              const tipX = x1 + dx * reach;
+              const tipY = y1 + dy * reach;
+              const width = tileSize * (index === 4 ? 0.105 : 0.072);
+              ctx.save();
+              ctx.globalAlpha = 0.28 + pulse * 0.72;
+              ctx.lineCap = 'round';
+              ctx.shadowColor = '#38bdf8';
+              ctx.shadowBlur = tileSize * (0.16 + pulse * 0.12);
+              ctx.strokeStyle = '#e0f2fe';
+              ctx.lineWidth = width;
+              ctx.beginPath();
+              ctx.moveTo(startX, startY);
+              ctx.lineTo(tipX, tipY);
+              ctx.stroke();
+              ctx.shadowBlur = tileSize * 0.12;
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = Math.max(2, width * 0.34);
+              ctx.beginPath();
+              ctx.moveTo(startX, startY);
+              ctx.lineTo(tipX, tipY);
+              ctx.stroke();
+              // Hai vệt phụ tạo cảm giác mũi thương liên tiếp chồng hình.
+              if (index >= 2) {
+                ctx.globalAlpha *= 0.42;
+                ctx.strokeStyle = '#7dd3fc';
+                ctx.lineWidth = Math.max(1.5, width * 0.28);
+                ctx.beginPath();
+                ctx.moveTo(startX + px * tileSize * 0.10, startY + py * tileSize * 0.10);
+                ctx.lineTo(tipX + px * tileSize * 0.10, tipY + py * tileSize * 0.10);
+                ctx.moveTo(startX - px * tileSize * 0.10, startY - py * tileSize * 0.10);
+                ctx.lineTo(tipX - px * tileSize * 0.10, tipY - py * tileSize * 0.10);
+                ctx.stroke();
+              }
+              // Mũi thương nhọn lóe sáng ở cuối mỗi cú đâm.
+              ctx.fillStyle = '#f0f9ff';
+              ctx.beginPath();
+              ctx.moveTo(tipX + ux * tileSize * 0.10, tipY + uy * tileSize * 0.10);
+              ctx.lineTo(tipX + px * tileSize * 0.075, tipY + py * tileSize * 0.075);
+              ctx.lineTo(tipX - px * tileSize * 0.075, tipY - py * tileSize * 0.075);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            });
+            // Vòng lóe ở mục tiêu đúng lúc mũi thương cuối chạm tới.
+            if (p >= 0.86) {
+              const q = Math.min(1, (p - 0.86) / 0.14);
+              const cx = x2;
+              const cy = y2;
+              ctx.globalAlpha = 1 - q;
+              ctx.strokeStyle = '#e0f2fe';
+              ctx.lineWidth = Math.max(2, tileSize * 0.055);
+              ctx.shadowColor = '#38bdf8';
+              ctx.shadowBlur = tileSize * 0.3;
+              ctx.beginPath();
+              ctx.arc(cx, cy, tileSize * (0.12 + q * 0.46), 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(cx, cy, tileSize * (0.08 * (1 - q)), 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (p >= 0.88 && !ef.impactTriggered) {
+              ef.impactTriggered = true;
+              if (typeof ef.onImpact === 'function') ef.onImpact();
+              state.screenShake = Math.max(state.screenShake, 0.14);
+            }
+          } else if (ef.type === 'guanyuAirCombo') {
             const attacker = ef.attacker;
             const target = ef.target;
             if (attacker && target) {
@@ -2995,117 +3087,6 @@
                 if (typeof ef.onImpact === 'function') ef.onImpact();
                 state.screenShake = Math.max(state.screenShake, 0.18);
               }
-            }
-          } else if (ef.type === 'zhugeStarFan') {
-            const attacker = ef.attacker;
-            const x1 = boardOffsetX + (ef.x1 + 0.5) * tileSize;
-            const y1 = boardOffsetY + (ef.y1 + 0.5) * tileSize - tileSize * 0.08;
-            const x2 = boardOffsetX + (ef.x2 + 0.5) * tileSize;
-            const y2 = boardOffsetY + (ef.y2 + 0.5) * tileSize;
-            const chargeEnd = 0.20;
-            const impactAt = 0.76;
-            const smooth = (v) => { const q = Math.max(0, Math.min(1, v)); return q * q * (3 - 2 * q); };
-            if (attacker) {
-              const swing = p < 0.20 ? Math.sin((p / 0.20) * Math.PI) : (p < 0.34 ? -0.45 * Math.sin(((p - 0.20) / 0.14) * Math.PI) : 0);
-              attacker.fanAttackAngle = swing * 0.72;
-            }
-            if (p < chargeEnd) {
-              // Những đốm sao xanh tụ lại trước chiếc quạt.
-              const q = p / chargeEnd;
-              const cx = x1 + tileSize * 0.22;
-              const cy = y1 - tileSize * 0.12;
-              for (let mote = 0; mote < 7; mote++) {
-                const a = state.animTime * 2.8 + mote * Math.PI * 2 / 7;
-                const r = tileSize * (0.24 - q * 0.11);
-                ctx.globalAlpha = 0.9;
-                ctx.fillStyle = mote % 2 ? '#bfdbfe' : '#38bdf8';
-                ctx.shadowColor = '#60a5fa';
-                ctx.shadowBlur = tileSize * 0.16;
-                ctx.beginPath();
-                ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, Math.max(1.5, tileSize * 0.025), 0, Math.PI * 2);
-                ctx.fill();
-              }
-              ctx.shadowBlur = tileSize * 0.25;
-              ctx.strokeStyle = 'rgba(147,197,253,0.85)';
-              ctx.lineWidth = Math.max(2, tileSize * 0.035);
-              ctx.beginPath();
-              ctx.arc(cx, cy, tileSize * (0.10 + q * 0.18), -0.9, 1.8);
-              ctx.stroke();
-            } else if (p < impactAt) {
-              // Lưỡi gió hình trăng khuyết lao nhanh theo đường thẳng.
-              const q = (p - chargeEnd) / (impactAt - chargeEnd);
-              const ease = smooth(q);
-              const cx = x1 + (x2 - x1) * ease;
-              const cy = y1 + (y2 - y1) * ease;
-              const angle = Math.atan2(y2 - y1, x2 - x1);
-              const size = tileSize * 0.34;
-              ctx.save();
-              ctx.translate(cx, cy);
-              ctx.rotate(angle);
-              ctx.shadowColor = '#38bdf8';
-              ctx.shadowBlur = tileSize * 0.25;
-              ctx.fillStyle = 'rgba(96,165,250,0.30)';
-              ctx.strokeStyle = '#dbeafe';
-              ctx.lineWidth = Math.max(2, tileSize * 0.055);
-              ctx.beginPath();
-              ctx.moveTo(-size * 0.85, -size * 0.42);
-              ctx.quadraticCurveTo(size * 0.10, -size * 1.02, size, 0);
-              ctx.quadraticCurveTo(size * 0.10, size * 0.52, -size * 0.85, size * 0.42);
-              ctx.quadraticCurveTo(-size * 0.12, 0, -size * 0.85, -size * 0.42);
-              ctx.closePath();
-              ctx.fill();
-              ctx.stroke();
-              ctx.strokeStyle = '#38bdf8';
-              ctx.lineWidth = Math.max(1.5, tileSize * 0.025);
-              ctx.beginPath();
-              ctx.moveTo(-size * 0.55, 0);
-              ctx.quadraticCurveTo(size * 0.15, -size * 0.12, size * 0.78, 0);
-              ctx.stroke();
-              ctx.restore();
-              for (let mote = 0; mote < 4; mote++) {
-                const trail = q - mote * 0.055;
-                if (trail < 0) continue;
-                const tx = x1 + (x2 - x1) * smooth(trail);
-                const ty = y1 + (y2 - y1) * smooth(trail);
-                ctx.globalAlpha = 0.55 * (1 - mote / 4);
-                ctx.fillStyle = '#bfdbfe';
-                ctx.beginPath();
-                ctx.arc(tx, ty, tileSize * (0.035 - mote * 0.004), 0, Math.PI * 2);
-                ctx.fill();
-              }
-            } else {
-              // Chạm đích: bùng lên một vòng Bát Quái xanh lam.
-              const q = Math.min(1, (p - impactAt) / (1 - impactAt));
-              const cx = x2;
-              const cy = y2;
-              const radius = tileSize * (0.16 + q * 0.62);
-              ctx.globalAlpha = 1 - q;
-              const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, radius);
-              glow.addColorStop(0, 'rgba(255,255,255,0.95)');
-              glow.addColorStop(0.42, 'rgba(147,197,253,0.68)');
-              glow.addColorStop(1, 'rgba(59,130,246,0)');
-              ctx.fillStyle = glow;
-              ctx.beginPath();
-              ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.strokeStyle = '#dbeafe';
-              ctx.lineWidth = Math.max(2, tileSize * 0.04);
-              ctx.beginPath();
-              ctx.arc(cx, cy, radius * 0.72, 0, Math.PI * 2);
-              ctx.stroke();
-              for (let ray = 0; ray < 8; ray++) {
-                const a = ray * Math.PI / 4;
-                ctx.beginPath();
-                ctx.moveTo(cx + Math.cos(a) * radius * 0.28, cy + Math.sin(a) * radius * 0.28);
-                ctx.lineTo(cx + Math.cos(a) * radius * 0.92, cy + Math.sin(a) * radius * 0.92);
-                ctx.stroke();
-              }
-            }
-            if (p >= impactAt && !ef.impactTriggered) {
-              ef.impactTriggered = true;
-              if (attacker) attacker.fanAttackAngle = 0;
-              if (typeof ef.onImpact === 'function') ef.onImpact();
-              state.screenShake = Math.max(state.screenShake, 0.10);
             }
           } else if (ef.type === 'xiaoqiaoLotus') {
             const x1 = boardOffsetX + (ef.x1 + 0.5) * tileSize;
@@ -3262,7 +3243,6 @@
           ctx.restore();
 
           if (ef.life >= ef.maxLife) {
-            if (ef.type === 'zhugeStarFan' && ef.attacker) ef.attacker.fanAttackAngle = 0;
             if (ef.type === 'guanyuAirCombo') {
               [ef.attacker, ef.target].forEach((unit) => {
                 if (!unit) return;
