@@ -2155,39 +2155,23 @@ class TacticalGame {
         ctx.fillRect(px, py, ts, ts);
 
         if (type === 'GRASS') {
-            // Vài ngọn cỏ thấp, màu dịu, lay nhẹ theo cùng một làn gió.
-            // Vị trí được cố định theo ô để chuyển động không tạo cảm giác chấm bay.
-            const phase = t * 0.72 + gx * 0.83 + gy * 1.17;
-            const breeze = Math.sin(phase) * ts * 0.018;
-            const bladeWidth = Math.max(0.8, ts * 0.018);
-            const clumps = [
-                { x: 0.25, y: 0.78, h: 0.15, lean: -0.45 },
-                { x: 0.34, y: 0.80, h: 0.19, lean: 0.15 },
-                { x: 0.43, y: 0.77, h: 0.13, lean: 0.55 },
-                { x: 0.72, y: 0.46, h: 0.14, lean: -0.25 }
-            ];
-
-            ctx.save();
-            ctx.globalAlpha = 0.28;
-            ctx.strokeStyle = '#b4c99a';
-            ctx.lineWidth = bladeWidth;
-            ctx.lineCap = 'round';
+            // Cỏ non & hoa dại nhỏ lay trong gió
+            const sway = Math.sin(t * 2.2 + gx * 1.3 + gy) * 1.8;
+            ctx.strokeStyle = '#4ade80';
+            ctx.lineWidth = 1.3;
             ctx.beginPath();
-            for (const blade of clumps) {
-                const x = px + ts * blade.x;
-                const y = py + ts * blade.y;
-                const tipX = x + breeze * blade.lean;
-                const tipY = y - ts * blade.h;
-                ctx.moveTo(x, y);
-                ctx.quadraticCurveTo(
-                    x + breeze * (0.35 + blade.lean),
-                    y - ts * blade.h * 0.55,
-                    tipX,
-                    tipY
-                );
-            }
+            ctx.moveTo(px + ts * 0.28, py + ts * 0.72);
+            ctx.lineTo(px + ts * 0.28 + sway, py + ts * 0.60);
+            ctx.moveTo(px + ts * 0.72, py + ts * 0.35);
+            ctx.lineTo(px + ts * 0.72 + sway, py + ts * 0.24);
             ctx.stroke();
-            ctx.restore();
+
+            if ((gx * 7 + gy * 3) % 3 === 0) {
+                ctx.fillStyle = (gx + gy) % 2 === 0 ? '#fef08a' : '#fbcfe8';
+                ctx.beginPath();
+                ctx.arc(px + ts * 0.65 + sway, py + ts * 0.68, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+            }
         } else if (type === 'ROAD') {
             // Đường mòn đá cổ kính
             ctx.fillStyle = '#a89f91';
