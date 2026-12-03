@@ -422,11 +422,11 @@ var TILE_SIZE = 64; // Sẽ tự động tính toán lại theo màn hình
 
 // Mã địa hình: 0: Cỏ, 1: Rừng (+Né), 2: Núi/Đá (Chặn), 3: Đài Hồi Máu (+HP), 4: Rương Báu (+EXP)
 var TERRAIN_DATA = {
-    0: { name: 'Đồng Cỏ', icon: '🌱', passable: true, avoid: 0, def: 0, color1: '#4ade80', color2: '#22c55e' },
-    1: { name: 'Rừng Rậm', icon: '🌲', passable: true, avoid: 20, def: 1, color1: '#16a34a', color2: '#15803d' },
-    2: { name: 'Núi Đá', icon: '⛰️', passable: false, avoid: 0, def: 0, color1: '#64748b', color2: '#475569' },
-    3: { name: 'Đài Hồi Phục', icon: '💠', passable: true, avoid: 10, def: 1, color1: '#38bdf8', color2: '#0284c7' },
-    4: { name: 'Rương Cổ Đại', icon: '🎁', passable: true, avoid: 0, def: 0, color1: '#fbbf24', color2: '#d97706' }
+    0: { name: 'Đồng Cỏ', icon: '🌱', passable: true, avoid: 0, def: 0, color1: '#78977A', color2: '#6D896F' },
+    1: { name: 'Rừng Rậm', icon: '🌲', passable: true, avoid: 20, def: 1, color1: '#526F59', color2: '#49634F' },
+    2: { name: 'Núi Đá', icon: '⛰️', passable: false, avoid: 0, def: 0, color1: '#727B82', color2: '#626C74' },
+    3: { name: 'Đài Hồi Phục', icon: '💠', passable: true, avoid: 10, def: 1, color1: '#789BA5', color2: '#668A96' },
+    4: { name: 'Rương Cổ Đại', icon: '🎁', passable: true, avoid: 0, def: 0, color1: '#B99A62', color2: '#A78652' }
 };
 
 var INITIAL_MAP = [
@@ -1641,12 +1641,12 @@ function renderLoop() {
             var tCode = mapGrid[r][c];
             var tData = TERRAIN_DATA[tCode];
 
-            // Màu bàn cờ tươi sáng
+            // Bảng màu địa hình dịu, giảm độ bão hòa để dễ nhìn
             ctx.fillStyle = ((r + c) % 2 === 0) ? tData.color1 : tData.color2;
             ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
 
             // Viền lưới nhẹ
-            ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+            ctx.strokeStyle = 'rgba(25, 35, 34, 0.32)';
             ctx.lineWidth = 1;
             ctx.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
 
@@ -1661,13 +1661,13 @@ function renderLoop() {
     }
 
     // 2. Vẽ vùng di chuyển (Xanh dương) & Vùng tầm đánh (Đỏ / Xanh lá hồi máu)
-    var pulseAlpha = 0.28 + Math.sin(animTime * 2) * 0.1;
+    var pulseAlpha = 0.16 + Math.sin(animTime * 2) * 0.035;
 
     for (var i = 0; i < reachableTiles.length; i++) {
         var rt = reachableTiles[i];
-        ctx.fillStyle = 'rgba(59, 130, 246, ' + (pulseAlpha + 0.15) + ')';
+        ctx.fillStyle = 'rgba(91, 163, 157, ' + (pulseAlpha + 0.08) + ')';
         ctx.fillRect(rt.x * TILE_SIZE + 2, rt.y * TILE_SIZE + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-        ctx.strokeStyle = '#60a5fa';
+        ctx.strokeStyle = 'rgba(190, 231, 218, 0.88)';
         ctx.lineWidth = 2;
         ctx.strokeRect(rt.x * TILE_SIZE + 2, rt.y * TILE_SIZE + 2, TILE_SIZE - 4, TILE_SIZE - 4);
     }
@@ -1676,10 +1676,10 @@ function renderLoop() {
         var at = attackableTiles[j];
         var isHealTarget = selectedUnit && selectedUnit.canHeal && getUnitAt(at.x, at.y) && getUnitAt(at.x, at.y).faction === 'PLAYER';
         ctx.fillStyle = isHealTarget
-            ? 'rgba(16, 185, 129, ' + (pulseAlpha + 0.12) + ')'
-            : 'rgba(244, 63, 94, ' + (pulseAlpha + 0.12) + ')';
+            ? 'rgba(103, 166, 129, ' + (pulseAlpha + 0.08) + ')'
+            : 'rgba(205, 151, 103, ' + (pulseAlpha + 0.08) + ')';
         ctx.fillRect(at.x * TILE_SIZE + 3, at.y * TILE_SIZE + 3, TILE_SIZE - 6, TILE_SIZE - 6);
-        ctx.strokeStyle = isHealTarget ? '#34d399' : '#fb7185';
+        ctx.strokeStyle = isHealTarget ? 'rgba(190, 225, 190, 0.9)' : 'rgba(245, 207, 157, 0.92)';
         ctx.lineWidth = 2;
         ctx.strokeRect(at.x * TILE_SIZE + 3, at.y * TILE_SIZE + 3, TILE_SIZE - 6, TILE_SIZE - 6);
     }
@@ -1705,9 +1705,9 @@ function renderLoop() {
         if (selectedUnit && selectedUnit.id === u.id) {
             ctx.beginPath();
             ctx.arc(cx, cy + radius * 0.65, radius * 1.15, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';
+            ctx.fillStyle = 'rgba(224, 190, 112, 0.28)';
             ctx.fill();
-            ctx.strokeStyle = '#facc15';
+            ctx.strokeStyle = '#E7C98A';
             ctx.lineWidth = 2.5;
             ctx.stroke();
         }
@@ -1726,7 +1726,7 @@ function renderLoop() {
         if (u.promoted) {
             ctx.beginPath();
             ctx.arc(cx, cy + bounce, radius + 3.5, 0, Math.PI * 2);
-            ctx.strokeStyle = '#facc15';
+            ctx.strokeStyle = '#E7C98A';
             ctx.lineWidth = 2.5;
             ctx.stroke();
         }
