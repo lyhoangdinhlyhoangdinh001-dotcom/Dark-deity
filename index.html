@@ -164,7 +164,7 @@
         <aside class="w-full lg:w-80 xl:w-96 glass-panel border-t lg:border-t-0 lg:border-l border-slate-700/80 p-2.5 sm:p-3 flex flex-col justify-between gap-2 shrink-0 z-20 max-h-[42vh] lg:max-h-full overflow-y-auto">
             
             <!-- Thẻ thông tin nhân vật đang chọn -->
-            <div id="unit-inspector" class="bg-slate-900/90 rounded-xl p-2.5 sm:p-3 border border-slate-700/80">
+            <div id="unit-inspector" class="bg-[#202f2b] rounded-xl p-2.5 sm:p-3 border border-[#52665c]">
                 <div id="no-unit-msg" class="text-center py-3 text-slate-400 text-xs sm:text-sm">
                     👆 Chạm vào một nhân vật trên bản đồ để xem chỉ số và điều khiển.
                 </div>
@@ -172,7 +172,7 @@
                 <div id="unit-details" class="hidden">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
-                            <div id="ui-avatar" class="w-11 h-11 rounded-xl flex items-center justify-center text-2xl shadow-inner border border-white/20 shrink-0">
+                            <div id="ui-avatar" class="w-11 h-11 rounded-xl flex items-center justify-center text-2xl shadow-inner border border-[#d7c7a6]/50 shrink-0">
                                 ⚔️
                             </div>
                             <div>
@@ -1473,16 +1473,16 @@ function updateInspectorUI(unit) {
 
     var avatar = document.getElementById('ui-avatar');
     avatar.textContent = unit.displayIcon || unit.icon;
-    avatar.style.backgroundColor = unit.color;
+    avatar.style.background = 'linear-gradient(145deg, ' + (unit.color || '#789b91') + ', #263b35)';
 
     document.getElementById('ui-name').textContent = unit.name + ' ' + getElementBadge(unit.element);
     var factionTag = document.getElementById('ui-faction');
     if (unit.faction === 'PLAYER') {
         factionTag.textContent = 'CHÍNH ĐẠO';
-        factionTag.className = 'text-[10px] px-1.5 py-0.5 rounded font-bold bg-blue-600 text-white';
+        factionTag.className = 'text-[10px] px-1.5 py-0.5 rounded font-bold bg-[#547c75] text-[#f5f0e5]';
     } else {
         factionTag.textContent = 'MA GIÁO';
-        factionTag.className = 'text-[10px] px-1.5 py-0.5 rounded font-bold bg-rose-600 text-white';
+        factionTag.className = 'text-[10px] px-1.5 py-0.5 rounded font-bold bg-[#98665f] text-[#f5f0e5]';
     }
 
     document.getElementById('ui-class').textContent = unit.className + ' (Lv.' + unit.level + ')';
@@ -1693,116 +1693,108 @@ function renderLoop() {
         ctx.strokeRect(hoveredTile.x * TILE_SIZE + 1, hoveredTile.y * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2);
     }
 
-    // 4. Vẽ nhân vật theo phong cách chibi fantasy
+    // 4. Nhân vật chibi tối giản: đầu lớn, áo choàng gọn, ít chi tiết
     for (var uIdx = 0; uIdx < units.length; uIdx++) {
         var u = units[uIdx];
         if (u.hp <= 0) continue;
 
         var cx = (u.x + 0.5) * TILE_SIZE;
         var cy = (u.y + 0.5) * TILE_SIZE;
-        var bounce = u.acted ? 0 : Math.sin(animTime * 2.5 + uIdx) * 2.2;
-        var radius = TILE_SIZE * 0.35;
+        var bounce = u.acted ? 0 : Math.sin(animTime * 2.2 + uIdx) * 1.3;
         var isPlayer = u.faction === 'PLAYER';
-        var teamColor = isPlayer ? '#b9d9e8' : '#e8b6a9';
-        var iconText = u.displayIcon || u.icon;
+        var selected = selectedUnit && selectedUnit.id === u.id;
+        var factionColor = isPlayer ? '#6f9f9a' : '#b87970';
+        var robeColor = u.color || (isPlayer ? '#789b91' : '#a87973');
+        var skin = '#f0c9a8';
+        var headR = TILE_SIZE * 0.19;
+        var headY = cy - TILE_SIZE * 0.12 + bounce;
+        var bodyY = cy + TILE_SIZE * 0.17 + bounce;
 
-        // Bóng đổ và vòng chân giúp quân cờ tách khỏi địa hình
+        // Bóng chân và vòng chọn mảnh, không dùng huy hiệu chồng lớp
         ctx.beginPath();
-        ctx.ellipse(cx, cy + radius * 0.94, radius * 0.82, radius * 0.3, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(15, 20, 22, 0.42)';
+        ctx.ellipse(cx, cy + TILE_SIZE * 0.34, TILE_SIZE * 0.22, TILE_SIZE * 0.075, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(20, 27, 25, 0.28)';
         ctx.fill();
-
-        // Vòng chọn / vòng cấp tiến hóa
-        if ((selectedUnit && selectedUnit.id === u.id) || u.promoted) {
+        if (selected) {
             ctx.beginPath();
-            ctx.arc(cx, cy + bounce, radius + (selectedUnit && selectedUnit.id === u.id ? 7 : 4), 0, Math.PI * 2);
-            ctx.strokeStyle = selectedUnit && selectedUnit.id === u.id ? '#f0d49a' : '#d8bd78';
-            ctx.lineWidth = selectedUnit && selectedUnit.id === u.id ? 3 : 2;
+            ctx.ellipse(cx, cy + TILE_SIZE * 0.31, TILE_SIZE * 0.31, TILE_SIZE * 0.12, 0, 0, Math.PI * 2);
+            ctx.strokeStyle = '#d7bd83';
+            ctx.lineWidth = 2.2;
             ctx.stroke();
-            if (selectedUnit && selectedUnit.id === u.id) {
-                ctx.beginPath();
-                ctx.arc(cx, cy + bounce, radius + 10 + Math.sin(animTime * 3) * 1.5, 0, Math.PI * 2);
-                ctx.strokeStyle = 'rgba(240, 212, 154, 0.28)';
-                ctx.lineWidth = 2;
-                ctx.stroke();
-            }
         }
 
         ctx.save();
-        if (u.acted) ctx.filter = 'grayscale(65%) brightness(78%)';
+        if (u.acted) ctx.globalAlpha = 0.58;
 
-        // Viền ngoài sáng theo phe, tạo cảm giác huy hiệu nhân vật
+        // Áo bào dáng giọt nước
         ctx.beginPath();
-        ctx.arc(cx, cy + bounce, radius + 3, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(18, 27, 31, 0.88)';
+        ctx.moveTo(cx - TILE_SIZE * 0.20, bodyY - TILE_SIZE * 0.02);
+        ctx.quadraticCurveTo(cx - TILE_SIZE * 0.18, bodyY - TILE_SIZE * 0.17, cx, bodyY - TILE_SIZE * 0.16);
+        ctx.quadraticCurveTo(cx + TILE_SIZE * 0.18, bodyY - TILE_SIZE * 0.17, cx + TILE_SIZE * 0.20, bodyY - TILE_SIZE * 0.02);
+        ctx.lineTo(cx + TILE_SIZE * 0.15, bodyY + TILE_SIZE * 0.19);
+        ctx.quadraticCurveTo(cx, bodyY + TILE_SIZE * 0.25, cx - TILE_SIZE * 0.15, bodyY + TILE_SIZE * 0.19);
+        ctx.closePath();
+        ctx.fillStyle = robeColor;
         ctx.fill();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = teamColor;
+        ctx.strokeStyle = 'rgba(38, 48, 43, 0.72)';
+        ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Nền tròn có chuyển sắc, thay cho mảng màu phẳng
-        var bodyGradient = ctx.createRadialGradient(
-            cx - radius * 0.35, cy + bounce - radius * 0.45, radius * 0.08,
-            cx, cy + bounce, radius * 1.15
-        );
-        bodyGradient.addColorStop(0, '#ffffff');
-        bodyGradient.addColorStop(0.16, u.color);
-        bodyGradient.addColorStop(1, '#263238');
+        // Cổ áo và đai lưng đơn giản
         ctx.beginPath();
-        ctx.arc(cx, cy + bounce, radius, 0, Math.PI * 2);
-        ctx.fillStyle = bodyGradient;
-        ctx.fill();
+        ctx.moveTo(cx - TILE_SIZE * 0.075, bodyY - TILE_SIZE * 0.12);
+        ctx.lineTo(cx, bodyY - TILE_SIZE * 0.015);
+        ctx.lineTo(cx + TILE_SIZE * 0.075, bodyY - TILE_SIZE * 0.12);
+        ctx.strokeStyle = '#ead9b8';
+        ctx.lineWidth = Math.max(1.5, TILE_SIZE * 0.025);
+        ctx.stroke();
+        ctx.fillStyle = '#d8bd83';
+        ctx.fillRect(cx - TILE_SIZE * 0.12, bodyY + TILE_SIZE * 0.09, TILE_SIZE * 0.24, TILE_SIZE * 0.035);
 
-        // Viền trong và điểm sáng tạo hiệu ứng bóng
+        // Đầu tròn, tóc và gương mặt biểu cảm
         ctx.beginPath();
-        ctx.arc(cx, cy + bounce, radius - 1.5, Math.PI * 1.08, Math.PI * 1.92);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
-        ctx.lineWidth = 2;
+        ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+        ctx.fillStyle = skin;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(55, 45, 40, 0.72)';
+        ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.beginPath();
-        ctx.ellipse(cx - radius * 0.28, cy + bounce - radius * 0.48, radius * 0.32, radius * 0.13, -0.55, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.arc(cx, headY - headR * 0.12, headR * 1.02, Math.PI * 1.08, Math.PI * 1.94);
+        ctx.quadraticCurveTo(cx + headR * 0.5, headY - headR * 0.95, cx + headR * 0.78, headY - headR * 0.05);
+        ctx.quadraticCurveTo(cx, headY - headR * 0.48, cx - headR * 0.78, headY - headR * 0.05);
+        ctx.closePath();
+        ctx.fillStyle = isPlayer ? '#344f49' : '#493b46';
         ctx.fill();
-
-        // Biểu tượng class lớn, có bóng viền để dễ đọc trên nền sáng/tối
-        ctx.font = Math.floor(TILE_SIZE * 0.43) + 'px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(20, 28, 32, 0.62)';
-        ctx.strokeText(iconText, cx, cy + bounce + 1);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(iconText, cx, cy + bounce + 1);
+        // Mắt và má hồng
+        ctx.fillStyle = '#343b38';
+        ctx.beginPath();
+        ctx.arc(cx - headR * 0.38, headY + headR * 0.18, Math.max(1.2, headR * 0.09), 0, Math.PI * 2);
+        ctx.arc(cx + headR * 0.38, headY + headR * 0.18, Math.max(1.2, headR * 0.09), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(204, 120, 112, 0.5)';
+        ctx.beginPath();
+        ctx.arc(cx - headR * 0.62, headY + headR * 0.38, headR * 0.15, 0, Math.PI * 2);
+        ctx.arc(cx + headR * 0.62, headY + headR * 0.38, headR * 0.15, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
 
-        // Dấu phe nhỏ ở góc trên trái
+        // Dấu phe nhỏ dưới chân, chỉ dùng hai tông màu dịu
         ctx.beginPath();
-        ctx.arc(cx - radius * 0.82, cy + bounce - radius * 0.72, TILE_SIZE * 0.095, 0, Math.PI * 2);
-        ctx.fillStyle = isPlayer ? '#78b6d2' : '#d58a79';
+        ctx.arc(cx, cy + TILE_SIZE * 0.31, TILE_SIZE * 0.035, 0, Math.PI * 2);
+        ctx.fillStyle = factionColor;
         ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = '#f4eee2';
-        ctx.stroke();
 
-        // Huy hiệu nguyên tố ở góc trên phải
-        ctx.font = Math.floor(TILE_SIZE * 0.22) + 'px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(getElementBadge(u.element), cx + radius * 0.82, cy + bounce - radius * 0.76);
-
-        // Thanh máu có nền bo thị giác, màu chuyển theo lượng HP
-        var barW = TILE_SIZE * 0.78;
-        var barH = Math.max(4, TILE_SIZE * 0.085);
+        // Thanh sinh lực mảnh, đặt dưới nhân vật
+        var barW = TILE_SIZE * 0.58;
+        var barH = Math.max(3, TILE_SIZE * 0.055);
         var barX = cx - barW / 2;
-        var barY = cy + radius * 0.98;
+        var barY = cy + TILE_SIZE * 0.405;
         var hpRatio = Math.max(0, Math.min(1, u.hp / u.maxHp));
-        ctx.fillStyle = 'rgba(13, 20, 24, 0.92)';
-        ctx.fillRect(barX - 1.5, barY - 1.5, barW + 3, barH + 3);
-        ctx.fillStyle = hpRatio > 0.6 ? '#8fbd91' : (hpRatio > 0.3 ? '#d8b56f' : '#c87970');
+        ctx.fillStyle = 'rgba(28, 34, 31, 0.78)';
+        ctx.fillRect(barX, barY, barW, barH);
+        ctx.fillStyle = hpRatio > 0.6 ? '#91b69a' : (hpRatio > 0.3 ? '#d0ad70' : '#c47d73');
         ctx.fillRect(barX, barY, barW * hpRatio, barH);
-        ctx.strokeStyle = 'rgba(245, 240, 225, 0.72)';
-        ctx.lineWidth = 0.8;
-        ctx.strokeRect(barX - 0.5, barY - 0.5, barW + 1, barH + 1);
     }
 
     // 5. Vẽ hiệu ứng chém / phép thuật bay
