@@ -1603,7 +1603,7 @@
           y2: targetUnit.y,
           color: isXiaoQiaoFanAttack ? '#fb7185' : (isSkill ? '#f59e0b' : attacker.weaponColor),
           life: 0,
-          maxLife: isXiaoQiaoFanAttack ? 0.72 : 0.32,
+          maxLife: isXiaoQiaoFanAttack ? 1.35 : 0.32,
           impactTriggered: false
         });
 
@@ -2818,44 +2818,98 @@
           const ef = state.effects[i];
           ef.life += 0.016;
           const p = Math.min(1, ef.life / ef.maxLife);
-          const alpha = 1 - p;
-          if (ef.type === 'xiaoqiaoFan' && p >= 0.62 && !ef.impactTriggered) {
+          let alpha = 1 - p;
+          if (ef.type === 'xiaoqiaoFan' && p >= 0.48 && !ef.impactTriggered) {
+            // Quạt chạm đúng ô mục tiêu ở mốc 48%: sát thương vẫn chỉ xảy ra tại đây.
             ef.impactTriggered = true;
             if (typeof ef.onImpact === 'function') ef.onImpact();
           }
 
           ctx.save();
-          ctx.globalAlpha = alpha;
           if (ef.type === 'xiaoqiaoFan') {
             const x1 = boardOffsetX + (ef.x1 + 0.5) * tileSize;
             const y1 = boardOffsetY + (ef.y1 + 0.48) * tileSize;
             const x2 = boardOffsetX + (ef.x2 + 0.5) * tileSize;
             const y2 = boardOffsetY + (ef.y2 + 0.48) * tileSize;
-            // Quạt bay vút tới mục tiêu rồi xoay ngược trở về tay Tiểu Kiều.
-            const outbound = 0.62;
-            let travel;
-            if (p < outbound) {
-              const q = p / outbound;
-              travel = q * q * (3 - 2 * q);
-            } else {
-              const q = (p - outbound) / (1 - outbound);
-              travel = 1 - q * q * (3 - 2 * q);
-            }
-            const fx = x1 + (x2 - x1) * travel;
-            const fy = y1 + (y2 - y1) * travel;
-            const angle = Math.atan2(y2 - y1, x2 - x1) + p * Math.PI * 10;
-            const fanSize = Math.max(10, tileSize * 0.23);
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const distance = Math.max(1, Math.hypot(dx, dy));
+            const ux = dx / distance;
+            const uy = dy / distance;
+            const px = -uy;
+            const py = ux;
+            const outboundEnd = 0.48;
+            const overshootEnd = 0.68;
+            const ease = (v) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
 
-            // Vệt sáng mềm phía sau chiếc quạt.
+            // Đường bay tạo thành một vòng cung rộng, dù mục tiêu vẫn chỉ cách 1 ô.
+            let fx, fy;
+            if (p <= outboundEnd) {
+              const q = ease(p / outboundEnd);
+              const cx = (x1 + x2) / 2 + px * tileSize * 0.58 - ux * tileSize * 0.08;
+              const cy = (y1 + y2) / 2 + py * tileSize * 0.58 - uy * tileSize * 0.08;
+              const inv = 1 - q;
+              fx = inv * inv * x1 + 2 * inv * q * cx + q * q * x2;
+              fy = inv * inv * y1 + 2 * inv * q * cy + q * q * y2;
+            } else if (p <= overshootEnd) {
+              const q = ease((p - outboundEnd) / (overshootEnd - outboundEnd));
+              fx = x2 + ux * tileSize * 0.42 * q + px * tileSize * 0.12 * Math.sin(q * Math.PI);
+              fy = y2 + uy * tileSize * 0.42 * q + py * tileSize * 0.12 * Math.sin(q * Math.PI);
+            } else {
+              const q = ease((p - overshootEnd) / (1 - overshootEnd));
+              const sx = x2 + ux * tileSize * 0.42;
+              const sy = y2 + uy * tileSize * 0.42;
+              const cx = (sx + x1) / 2 - px * tileSize * 0.48;
+              const cy = (sy + y1) / 2 - py * tileSize * 0.48;
+              const inv = 1 - q;
+              fx = inv * inv * sx + 2 * inv * q * cx + q * q * x1;
+              fy = inv * inv * sy + 2 * inv * q * cy + q * q * y1;
+            }
+
+            // Giữ quạt rõ nét trong lúc bay, rồi tan dần khi quay về.
+            alpha = p < overshootEnd ? 1 : 0.9 * (1 - (p - overshootEnd) / (1 - overshootEnd));
+            ctx.globalAlpha = alpha;
+            const spin = p * Math.PI * 14;
+            const angle = Math.atan2(dy, dx) + spin;
+            const fanSize = Math.max(11, tileSize * 0.25);
+
+            // Dải sáng xoắn nhiều lớp phía sau quạt.
             ctx.save();
-            ctx.globalAlpha = (1 - p * 0.45) * 0.48;
+            ctx.globalAlpha = alpha * 0.58;
             ctx.strokeStyle = '#f9a8d4';
-            ctx.lineWidth = Math.max(3, tileSize * 0.075);
+            ctx.lineWidth = Math.max(3, tileSize * 0.085);
             ctx.lineCap = 'round';
+            ctx.shadowColor = '#f472b6';
+            ctx.shadowBlur = tileSize * 0.22;
             ctx.beginPath();
-            ctx.moveTo(fx - Math.cos(angle) * fanSize * 1.8, fy - Math.sin(angle) * fanSize * 1.8);
-            ctx.lineTo(fx, fy);
+            ctx.moveTo(fx - Math.cos(angle) * fanSize * 2.8, fy - Math.sin(angle) * fanSize * 2.8);
+            ctx.quadraticCurveTo(fx - px * fanSize * 1.7, fy - py * fanSize * 1.7, fx, fy);
             ctx.stroke();
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = Math.max(1.5, tileSize * 0.028);
+            ctx.beginPath();
+            ctx.arc(fx, fy, fanSize * 1.28, spin * 0.7, spin * 0.7 + Math.PI * 1.25);
+            ctx.stroke();
+            ctx.restore();
+
+            // Những cánh đào nhỏ xoay quanh quạt tạo cảm giác phép thuật.
+            ctx.save();
+            for (let petal = 0; petal < 7; petal++) {
+              const a = spin * 0.72 + petal * (Math.PI * 2 / 7);
+              const radius = fanSize * (1.15 + 0.22 * Math.sin(spin + petal));
+              const bx = fx + Math.cos(a) * radius;
+              const by = fy + Math.sin(a) * radius;
+              ctx.save();
+              ctx.translate(bx, by);
+              ctx.rotate(a + spin * 0.25);
+              ctx.fillStyle = petal % 2 ? '#f9a8d4' : '#fff1f2';
+              ctx.shadowColor = '#ec4899';
+              ctx.shadowBlur = tileSize * 0.08;
+              ctx.beginPath();
+              ctx.ellipse(0, 0, fanSize * 0.14, fanSize * 0.27, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
             ctx.restore();
 
             // Quạt xếp cánh màu hồng, viền vàng và lõi phát sáng.
@@ -2863,10 +2917,10 @@
             ctx.translate(fx, fy);
             ctx.rotate(angle);
             ctx.shadowColor = '#f472b6';
-            ctx.shadowBlur = tileSize * 0.22;
+            ctx.shadowBlur = tileSize * 0.3;
             ctx.fillStyle = '#fce7f3';
             ctx.strokeStyle = '#be185d';
-            ctx.lineWidth = Math.max(1.2, tileSize * 0.025);
+            ctx.lineWidth = Math.max(1.3, tileSize * 0.027);
             ctx.beginPath();
             ctx.moveTo(-fanSize * 0.48, 0);
             ctx.quadraticCurveTo(-fanSize * 0.12, -fanSize * 0.95, fanSize * 1.05, -fanSize * 0.72);
@@ -2889,14 +2943,14 @@
             ctx.fill();
             ctx.restore();
 
-            // Hạt phép thuật lấp lánh quanh đường bay.
+            // Tia sáng nhỏ chạy quanh đường bay.
             ctx.save();
             ctx.fillStyle = '#fef3c7';
-            for (let spark = 0; spark < 3; spark++) {
-              const phase = p * 18 + spark * (Math.PI * 2 / 3);
-              const radius = fanSize * (0.72 + spark * 0.12);
+            for (let spark = 0; spark < 9; spark++) {
+              const phase = spin * 0.65 + spark * (Math.PI * 2 / 9);
+              const radius = fanSize * (0.62 + (spark % 3) * 0.3);
               ctx.beginPath();
-              ctx.arc(fx + Math.cos(phase) * radius, fy + Math.sin(phase) * radius, Math.max(1.5, tileSize * 0.035), 0, Math.PI * 2);
+              ctx.arc(fx + Math.cos(phase) * radius, fy + Math.sin(phase) * radius, Math.max(1.5, tileSize * 0.032), 0, Math.PI * 2);
               ctx.fill();
             }
             ctx.restore();
