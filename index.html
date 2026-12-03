@@ -2,8 +2,10 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
+    <meta name="theme-color" content="#18312d">
+    <meta name="description" content="Thiên Mệnh Giang Hồ - game chiến thuật theo lượt wuxia chibi.">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Biên Niên Sử Thần Thoại - Tactical RPG</title>
+    <title>Thiên Mệnh Giang Hồ - Wuxia Chibi Tactics</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" rel="stylesheet">
     <style>
@@ -14,7 +16,7 @@
         }
         body {
             font-family: 'Be Vietnam Pro', sans-serif;
-            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+            background: radial-gradient(circle at 50% 18%, #263f3b 0%, #142522 58%, #101a1b 100%);
             color: #f8fafc;
             margin: 0;
             padding: 0;
@@ -49,9 +51,9 @@
             cursor: not-allowed;
         }
         .glass-panel {
-            background: rgba(15, 23, 42, 0.88);
+            background: rgba(19, 35, 33, 0.92);
             backdrop-filter: blur(8px);
-            border: 1px solid rgba(148, 163, 184, 0.25);
+            border: 1px solid rgba(202, 177, 125, 0.30);
         }
         @keyframes pulseGlow {
             0%, 100% { box-shadow: 0 0 10px rgba(250, 204, 21, 0.5); }
@@ -72,22 +74,22 @@
     <header class="w-full px-3 py-2 glass-panel flex items-center justify-between z-20 shrink-0 border-b border-slate-700/80">
         <div class="flex items-center gap-2">
             <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center font-extrabold text-slate-950 shadow-md text-lg">
-                ⚔️
+                🐉
             </div>
             <div>
-                <h1 class="text-sm sm:text-base font-extrabold tracking-wide text-amber-300 leading-tight">BIÊN NIÊN SỬ THẦN THOẠI</h1>
+                <h1 class="text-sm sm:text-base font-extrabold tracking-wide text-amber-200 leading-tight">THIÊN MỆNH GIANG HỒ</h1>
                 <div class="flex items-center gap-2 text-xs text-slate-300">
-                    <span id="turn-badge" class="px-2 py-0.5 rounded-full bg-blue-600/80 text-white font-semibold">Lượt 1: Phe Ta</span>
+                    <span id="turn-badge" class="px-2 py-0.5 rounded-full bg-blue-600/80 text-white font-semibold">Lượt 1: Chính Đạo</span>
                     <span id="alive-count" class="hidden sm:inline text-slate-400">Ta: 4 | Địch: 5</span>
                 </div>
             </div>
         </div>
 
-        <!-- Bảng khắc chế nhanh & nút chức năng -->
+        <!-- Ngũ hành tương sinh tương khắc & chức năng -->
         <div class="flex items-center gap-1.5 sm:gap-2">
             <button onclick="toggleTriangleModal()" class="game-btn px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-200 border border-slate-600 flex items-center gap-1" title="Bảng khắc chế hệ">
                 <span>🔥🌿💧</span>
-                <span class="hidden md:inline">Khắc Chế</span>
+                <span class="hidden md:inline">Ngũ Hành</span>
             </button>
             <button id="sound-btn" onclick="toggleSound()" class="game-btn p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-600" title="Bật/Tắt Âm thanh">
                 🔊
@@ -108,7 +110,7 @@
             <!-- Thông báo Banner chuyển lượt -->
             <div id="turn-banner" class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-300 z-30">
                 <div id="turn-banner-box" class="px-8 py-4 rounded-2xl bg-gradient-to-r from-blue-900/95 via-indigo-800/95 to-blue-900/95 border-2 border-amber-400 shadow-2xl transform scale-95 transition-transform duration-300">
-                    <h2 id="turn-banner-text" class="text-2xl sm:text-4xl font-extrabold text-amber-300 tracking-wider uppercase drop-shadow">LƯỢT PHE TA</h2>
+                    <h2 id="turn-banner-text" class="text-2xl sm:text-4xl font-extrabold text-amber-300 tracking-wider uppercase drop-shadow">LƯỢT CHÍNH ĐẠO</h2>
                 </div>
             </div>
 
@@ -119,7 +121,7 @@
                     <span id="forecast-advantage" class="text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-200">Cân bằng</span>
                 </div>
                 <div class="grid grid-cols-3 items-center text-center gap-1 my-1">
-                    <!-- Phe Ta -->
+                    <!-- Chính Đạo -->
                     <div class="bg-blue-950/70 p-2 rounded-xl border border-blue-500/40">
                         <div id="fc-att-name" class="font-bold text-xs sm:text-sm text-blue-300 truncate">Tên Ta</div>
                         <div id="fc-att-hp" class="text-xs text-slate-300 mt-0.5">HP: 30 → 22</div>
@@ -175,10 +177,10 @@
                             </div>
                             <div>
                                 <div class="flex items-center gap-1.5">
-                                    <h3 id="ui-name" class="font-extrabold text-sm sm:text-base text-white">Kaelen</h3>
-                                    <span id="ui-faction" class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-blue-600 text-white">PHE TA</span>
+                                    <h3 id="ui-name" class="font-extrabold text-sm sm:text-base text-white">Lăng Vân</h3>
+                                    <span id="ui-faction" class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-blue-600 text-white">CHÍNH ĐẠO</span>
                                 </div>
-                                <p id="ui-class" class="text-xs text-amber-300 font-semibold">Kiếm Sĩ (Lv.1)</p>
+                                <p id="ui-class" class="text-xs text-amber-300 font-semibold">Kiếm Khách (Lv.1)</p>
                             </div>
                         </div>
 
@@ -233,7 +235,7 @@
 
                     <!-- Kỹ năng đặc biệt & Mô tả -->
                     <div class="mt-2 px-2 py-1.5 rounded-lg bg-slate-800/60 border border-slate-700/50 text-[11px] text-slate-300 flex items-center justify-between">
-                        <span>✨ <strong id="ui-skill-name" class="text-amber-200">Chém Lửa</strong>: <span id="ui-skill-desc">Tăng 20% sát thương</span></span>
+                        <span>✨ <strong id="ui-skill-name" class="text-amber-200">Xích Viêm Trảm</strong>: <span id="ui-skill-desc">Tăng 20% sát thương</span></span>
                     </div>
 
                     <!-- Nút hành động khi chọn nhân vật phe ta -->
@@ -254,7 +256,7 @@
             <!-- Thông tin địa hình ô đang chọn & Nhật ký chiến đấu -->
             <div class="flex-1 flex flex-col gap-2 min-h-[90px]">
                 <div id="terrain-info" class="px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700/70 flex items-center justify-between text-xs">
-                    <span id="terrain-name" class="font-semibold text-emerald-300">🌱 Đồng Cỏ</span>
+                    <span id="terrain-name" class="font-semibold text-emerald-300">🌾 Thảo Nguyên</span>
                     <span id="terrain-bonus" class="text-slate-300">Né tránh: +0% | Phòng thủ: +0</span>
                 </div>
 
@@ -275,7 +277,7 @@
                 <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/50 text-xs font-bold uppercase tracking-wider">
                     ✨ Nghi Thức Thăng Cấp Class ✨
                 </span>
-                <h2 id="promo-title" class="text-xl sm:text-2xl font-extrabold text-white mt-2">Chọn Nhánh Tiến Hóa Cho Kaelen</h2>
+                <h2 id="promo-title" class="text-xl sm:text-2xl font-extrabold text-white mt-2">Chọn Nhánh Tiến Hóa Cho Lăng Vân</h2>
                 <p class="text-xs sm:text-sm text-slate-300 mt-1">Thăng cấp giúp tăng mạnh chỉ số, thay đổi ngoại hình và mở khóa kỹ năng tối thượng!</p>
             </div>
 
@@ -292,7 +294,7 @@
     <!-- MODAL BẢNG KHẮC CHẾ HỆ -->
     <div id="triangle-modal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="w-full max-w-md glass-panel rounded-2xl p-5 border border-slate-600 shadow-2xl">
-            <h2 class="text-lg font-extrabold text-amber-300 text-center mb-3">⚔️ Bảng Khắc Chế Vũ Khí & Nguyên Tố</h2>
+            <h2 class="text-lg font-extrabold text-amber-300 text-center mb-3">⚔️ Bảng Ngũ Hành Vũ Khí & Nguyên Tố</h2>
             <div class="space-y-2.5 text-xs sm:text-sm text-slate-200">
                 <div class="p-2.5 rounded-xl bg-slate-800/90 border border-rose-500/40 flex items-center justify-between">
                     <span>🔥 <strong>Kiếm / Lửa</strong> khắc chế 🌿 <strong>Rìu / Mộc</strong></span>
@@ -311,7 +313,7 @@
                     <span class="text-amber-300 font-bold">Xuyên giáp / Tầm xa</span>
                 </div>
                 <div class="p-2 rounded-lg bg-slate-900 text-xs text-slate-400">
-                    💡 <strong>Mẹo chiến thuật:</strong> Đứng trong <strong>Rừng 🌲</strong> tăng +20% Né tránh. Đứng trên <strong>Đài Hồi Phục 💠</strong> hồi 25% HP mỗi đầu lượt.
+                    💡 <strong>Mẹo chiến thuật:</strong> Đứng trong <strong>Rừng 🎋</strong> tăng +20% Né tránh. Đứng trên <strong>Linh Tuyền 💧</strong> hồi 25% HP mỗi đầu lượt.
                 </div>
             </div>
             <button onclick="toggleTriangleModal()" class="game-btn w-full mt-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm">
@@ -339,7 +341,7 @@
 <script>
 /**
  * ============================================================================
- * BIÊN NIÊN SỬ THẦN THOẠI - TACTICAL RPG (Lấy cảm hứng từ Dark Deity)
+ * THIÊN MỆNH GIANG HỒ - TACTICAL RPG (Lấy cảm hứng từ Dark Deity)
  * Kiến trúc thuần HTML5 Canvas + Web Audio API + ES5/ES6 tương thích cao
  * ============================================================================
  */
@@ -422,11 +424,11 @@ var TILE_SIZE = 64; // Sẽ tự động tính toán lại theo màn hình
 
 // Mã địa hình: 0: Cỏ, 1: Rừng (+Né), 2: Núi/Đá (Chặn), 3: Đài Hồi Máu (+HP), 4: Rương Báu (+EXP)
 var TERRAIN_DATA = {
-    0: { name: 'Đồng Cỏ', icon: '🌱', passable: true, avoid: 0, def: 0, color1: '#78977A', color2: '#6D896F' },
-    1: { name: 'Rừng Rậm', icon: '🌲', passable: true, avoid: 20, def: 1, color1: '#526F59', color2: '#49634F' },
-    2: { name: 'Núi Đá', icon: '⛰️', passable: false, avoid: 0, def: 0, color1: '#727B82', color2: '#626C74' },
-    3: { name: 'Đài Hồi Phục', icon: '💠', passable: true, avoid: 10, def: 1, color1: '#789BA5', color2: '#668A96' },
-    4: { name: 'Rương Cổ Đại', icon: '🎁', passable: true, avoid: 0, def: 0, color1: '#B99A62', color2: '#A78652' }
+    0: { name: 'Thảo Nguyên', icon: '🌾', passable: true, avoid: 0, def: 0, color1: '#82977A', color2: '#74896D' },
+    1: { name: 'Trúc Lâm', icon: '🎋', passable: true, avoid: 20, def: 1, color1: '#557363', color2: '#496457' },
+    2: { name: 'Núi Linh Thạch', icon: '🪨', passable: false, avoid: 0, def: 0, color1: '#85847A', color2: '#706F67' },
+    3: { name: 'Linh Tuyền', icon: '💧', passable: true, avoid: 10, def: 1, color1: '#83A7A0', color2: '#6F918B' },
+    4: { name: 'Rương Bí Kíp', icon: '📜', passable: true, avoid: 0, def: 0, color1: '#C5A66D', color2: '#AD8D58' }
 };
 
 var INITIAL_MAP = [
@@ -442,9 +444,9 @@ var INITIAL_MAP = [
 
 // --- 3. CƠ SỞ DỮ LIỆU CLASS & NHÁNH THĂNG CẤP (CLASS PROMOTION) ---
 var PROMOTION_TREES = {
-    'Kiếm Sĩ': [
+    'Kiếm Khách': [
         {
-            name: 'Kiếm Thánh',
+            name: 'Kiếm Tiên',
             icon: '🔥',
             color: '#f97316',
             desc: 'Bậc thầy tốc độ và đòn chí mạng rực lửa.',
@@ -453,7 +455,7 @@ var PROMOTION_TREES = {
             skillDesc: '+35% Sát thương & +25% Chí mạng'
         },
         {
-            name: 'Hộ Vệ Thép',
+            name: 'Thiết Y Vệ',
             icon: '🛡️',
             color: '#3b82f6',
             desc: 'Bức tường thép bất khả xâm phạm tuyến đầu.',
@@ -462,9 +464,9 @@ var PROMOTION_TREES = {
             skillDesc: '+30% Sát thương & Hồi 6 HP khi đánh'
         }
     ],
-    'Cung Thủ': [
+    'Phi Vũ': [
         {
-            name: 'Thần Tiễn',
+            name: 'Phi Vũ Thần Xạ',
             icon: '🏹',
             color: '#10b981',
             desc: 'Tầm bắn siêu xa và độ chính xác tuyệt đối.',
@@ -473,7 +475,7 @@ var PROMOTION_TREES = {
             skillDesc: 'Tầm bắn +1 ô & +30% Sát thương'
         },
         {
-            name: 'Sát Thủ Bóng Đêm',
+            name: 'Ảnh Sát',
             icon: '🗡️',
             color: '#8b5cf6',
             desc: 'Cơ động cao, né tránh cực đại và kết liễu.',
@@ -482,9 +484,9 @@ var PROMOTION_TREES = {
             skillDesc: '+35% Chí mạng & +25% Sát thương'
         }
     ],
-    'Pháp Sư': [
+    'Đạo Sĩ': [
         {
-            name: 'Đại Pháp Sư',
+            name: 'Thiên Đạo Chân Nhân',
             icon: '☄️',
             color: '#ec4899',
             desc: 'Sức mạnh nguyên tố hủy diệt mọi giáp trụ.',
@@ -493,7 +495,7 @@ var PROMOTION_TREES = {
             skillDesc: '+45% Sát thương phép thuật'
         },
         {
-            name: 'Hiền Triết',
+            name: 'Linh Lung Đạo Sư',
             icon: '🌟',
             color: '#eab308',
             desc: 'Vừa tấn công ánh sáng vừa hồi phục đồng minh.',
@@ -502,9 +504,9 @@ var PROMOTION_TREES = {
             skillDesc: 'Có thể Hồi Máu đồng đội & +25% Công'
         }
     ],
-    'Trị Liệu': [
+    'Y Sư': [
         {
-            name: 'Thánh Nữ',
+            name: 'Y Tiên',
             icon: '💖',
             color: '#f43f5e',
             desc: 'Hồi phục lượng máu khổng lồ và ban phước.',
@@ -513,7 +515,7 @@ var PROMOTION_TREES = {
             skillDesc: 'Hồi 100% HP mục tiêu & Tầm +1'
         },
         {
-            name: 'Chiến Tế',
+            name: 'Lôi Âm Vu Sư',
             icon: '⚡',
             color: '#06b6d4',
             desc: 'Kết hợp sấm sét trừng phạt và trị thương.',
@@ -547,71 +549,71 @@ var animTime = 0;
 // --- 5. KHỞI TẠO DỮ LIỆU NHÂN VẬT ---
 function createUnits() {
     return [
-        // PHE TA (4 Nhân vật đặc trưng)
+        // CHÍNH ĐẠO (4 Nhân vật đặc trưng)
         {
-            id: 'p1', name: 'Kaelen', faction: 'PLAYER', baseClass: 'Kiếm Sĩ', className: 'Kiếm Sĩ',
+            id: 'p1', name: 'Lăng Vân', faction: 'PLAYER', baseClass: 'Kiếm Khách', className: 'Kiếm Khách',
             element: 'FIRE', icon: '⚔️', color: '#ef4444', promoted: false,
             x: 1, y: 5, hp: 32, maxHp: 32, atk: 13, def: 7, spd: 9, crit: 12, mov: 4, rng: 1,
             level: 1, exp: 40, acted: false, canHeal: false,
-            skillName: 'Chém Lửa', skillDesc: '+30% Sát thương hệ Lửa'
+            skillName: 'Xích Viêm Trảm', skillDesc: '+30% Sát thương hệ Lửa'
         },
         {
-            id: 'p2', name: 'Lyra', faction: 'PLAYER', baseClass: 'Cung Thủ', className: 'Cung Thủ',
+            id: 'p2', name: 'Tiểu Yến', faction: 'PLAYER', baseClass: 'Phi Vũ', className: 'Phi Vũ',
             element: 'WIND', icon: '🏹', color: '#10b981', promoted: false,
             x: 1, y: 3, hp: 26, maxHp: 26, atk: 12, def: 4, spd: 11, crit: 18, mov: 4, rng: 2,
             level: 1, exp: 40, acted: false, canHeal: false,
-            skillName: 'Tiễn Xuyên Giáp', skillDesc: '+30% Sát thương & +15% Chí mạng'
+            skillName: 'Thanh Phong Tiễn', skillDesc: '+30% Sát thương & +15% Chí mạng'
         },
         {
-            id: 'p3', name: 'Aldric', faction: 'PLAYER', baseClass: 'Pháp Sư', className: 'Pháp Sư',
+            id: 'p3', name: 'Mặc Trần', faction: 'PLAYER', baseClass: 'Đạo Sĩ', className: 'Đạo Sĩ',
             element: 'LIGHT', icon: '🔮', color: '#a855f7', promoted: false,
             x: 2, y: 6, hp: 24, maxHp: 24, atk: 15, def: 3, spd: 8, crit: 10, mov: 3, rng: 2,
             level: 1, exp: 40, acted: false, canHeal: false,
-            skillName: 'Cầu Băng Giá', skillDesc: '+35% Sát thương phép thuật'
+            skillName: 'Hàn Nguyệt Chưởng', skillDesc: '+35% Sát thương phép thuật'
         },
         {
-            id: 'p4', name: 'Seraphina', faction: 'PLAYER', baseClass: 'Trị Liệu', className: 'Trị Liệu',
+            id: 'p4', name: 'Hoa Linh', faction: 'PLAYER', baseClass: 'Y Sư', className: 'Y Sư',
             element: 'LIGHT', icon: 'Staff', displayIcon: '💖', color: '#ec4899', promoted: false,
             x: 0, y: 4, hp: 25, maxHp: 25, atk: 11, def: 4, spd: 9, crit: 5, mov: 4, rng: 2,
             level: 1, exp: 40, acted: false, canHeal: true,
-            skillName: 'Hồi Sinh Quang', skillDesc: 'Hồi máu lớn cho đồng minh'
+            skillName: 'Ngọc Lộ Hồi Xuân', skillDesc: 'Hồi máu lớn cho đồng minh'
         },
 
-        // PHE ĐỊCH (5 Kẻ địch đa dạng hệ & vai trò)
+        // MA GIÁO (5 Kẻ địch đa dạng hệ & vai trò)
         {
-            id: 'e1', name: 'Lính Rìu Sơn Tặc', faction: 'ENEMY', baseClass: 'Chiến Binh Rìu', className: 'Chiến Binh Rìu',
+            id: 'e1', name: 'Đao Khách Hắc Phong', faction: 'ENEMY', baseClass: 'Đao Khách', className: 'Đao Khách',
             element: 'WOOD', icon: '🪓', color: '#15803d', promoted: false,
             x: 6, y: 2, hp: 30, maxHp: 30, atk: 12, def: 5, spd: 6, crit: 5, mov: 3, rng: 1,
             level: 1, exp: 0, acted: false, canHeal: false,
-            skillName: 'Bổ Rìu', skillDesc: 'Khắc chế hệ Thủy/Giáo'
+            skillName: 'Khai Sơn Trảm', skillDesc: 'Khắc chế hệ Thủy/Giáo'
         },
         {
-            id: 'e2', name: 'Kỵ Binh Giáo Thủy', faction: 'ENEMY', baseClass: 'Thương Binh', className: 'Thương Binh',
+            id: 'e2', name: 'Thương Khách Bích Hải', faction: 'ENEMY', baseClass: 'Thương Khách', className: 'Thương Khách',
             element: 'WATER', icon: '🔱', color: '#0284c7', promoted: false,
             x: 7, y: 5, hp: 29, maxHp: 29, atk: 12, def: 6, spd: 8, crit: 8, mov: 4, rng: 1,
             level: 1, exp: 0, acted: false, canHeal: false,
-            skillName: 'Thương Xoáy', skillDesc: 'Khắc chế hệ Lửa/Kiếm'
+            skillName: 'Bích Hải Long Thương', skillDesc: 'Khắc chế hệ Lửa/Kiếm'
         },
         {
-            id: 'e3', name: 'Xạ Thủ Hắc Ám', faction: 'ENEMY', baseClass: 'Cung Thủ Địch', className: 'Cung Thủ Địch',
+            id: 'e3', name: 'Ảnh Tiễn Vô Tung', faction: 'ENEMY', baseClass: 'Phi Vũ Địch', className: 'Phi Vũ Địch',
             element: 'WIND', icon: '🎯', color: '#475569', promoted: false,
             x: 8, y: 1, hp: 23, maxHp: 23, atk: 11, def: 3, spd: 9, crit: 12, mov: 3, rng: 2,
             level: 1, exp: 0, acted: false, canHeal: false,
-            skillName: 'Tên Độc', skillDesc: 'Tấn công tầm xa 2 ô'
+            skillName: 'U Ảnh Tiễn', skillDesc: 'Tấn công tầm xa 2 ô'
         },
         {
-            id: 'e4', name: 'Phù Thủy Bóng Tối', faction: 'ENEMY', baseClass: 'Hắc Pháp Sư', className: 'Hắc Pháp Sư',
+            id: 'e4', name: 'Tà Tu U Minh', faction: 'ENEMY', baseClass: 'Hắc Đạo Sĩ', className: 'Hắc Đạo Sĩ',
             element: 'LIGHT', icon: '💀', color: '#7e22ce', promoted: false,
             x: 8, y: 6, hp: 24, maxHp: 24, atk: 14, def: 3, spd: 7, crit: 10, mov: 3, rng: 2,
             level: 1, exp: 0, acted: false, canHeal: false,
-            skillName: 'Hắc Ám Cầu', skillDesc: 'Sát thương phép tầm xa'
+            skillName: 'U Minh Chưởng', skillDesc: 'Sát thương phép tầm xa'
         },
         {
-            id: 'e5', name: 'Tướng Quân Malakor', faction: 'ENEMY', baseClass: 'Đại Tướng', className: 'Đại Tướng',
+            id: 'e5', name: 'Ma Tôn Huyết Ảnh', faction: 'ENEMY', baseClass: 'Ma Tôn', className: 'Ma Tôn',
             element: 'FIRE', icon: '👑', color: '#b91c1c', promoted: true,
             x: 9, y: 4, hp: 42, maxHp: 42, atk: 16, def: 8, spd: 8, crit: 15, mov: 3, rng: 1,
             level: 3, exp: 0, acted: false, canHeal: false,
-            skillName: 'Hỏa Diệm Trảm', skillDesc: 'Thủ lĩnh tối cao phe địch'
+            skillName: 'Huyết Viêm Ma Trảm', skillDesc: 'Thủ lĩnh tối cao phe địch'
         }
     ];
 }
@@ -647,7 +649,7 @@ function initGame() {
     updateHeaderUI();
     updateInspectorUI(null);
     resizeCanvas();
-    showTurnBanner('LƯỢT 1: PHE TA', 'PLAYER');
+    showTurnBanner('LƯỢT 1: CHÍNH ĐẠO', 'PLAYER');
 }
 
 function resizeCanvas() {
@@ -913,8 +915,8 @@ function moveUnitTo(unit, nx, ny) {
     if (unit.faction === 'PLAYER' && mapGrid[ny][nx] === 4) {
         mapGrid[ny][nx] = 0; // Biến thành cỏ
         SoundFX.promote();
-        addFloatingText(nx, ny, '+80 EXP 🎁', '#fbbf24');
-        addLog('🎁 ' + unit.name + ' mở Rương Cổ Đại nhận +80 EXP!', 'text-amber-300');
+        addFloatingText(nx, ny, '+80 EXP 📜', '#fbbf24');
+        addLog('📜 ' + unit.name + ' mở Rương Bí Kíp nhận +80 EXP!', 'text-amber-300');
         gainExp(unit, 80);
     }
 }
@@ -937,10 +939,10 @@ function openForecast(attacker, target, attX, attY, useSkill) {
         advEl.textContent = '💖 Trị Thương Đồng Minh';
         advEl.className = 'text-xs font-bold px-2 py-0.5 rounded bg-emerald-900 text-emerald-300';
     } else if (fc.adv === 1) {
-        advEl.textContent = '🔥 Khắc Chế (+25% Công)';
+        advEl.textContent = '🔥 Ngũ Hành (+25% Công)';
         advEl.className = 'text-xs font-bold px-2 py-0.5 rounded bg-emerald-900 text-emerald-300';
     } else if (fc.adv === -1) {
-        advEl.textContent = '⚠️ Bị Khắc Chế (-20% Công)';
+        advEl.textContent = '⚠️ Bị Ngũ Hành (-20% Công)';
         advEl.className = 'text-xs font-bold px-2 py-0.5 rounded bg-rose-900 text-rose-300';
     } else {
         advEl.textContent = '⚖️ Thế Trận Cân Bằng';
@@ -1055,7 +1057,7 @@ function performCombatSequence(attacker, target, fc, useSkill, onComplete) {
             }
 
             // Kỹ năng Hộ Vệ hồi máu khi đánh
-            if (useSkill && attacker.className === 'Hộ Vệ Thép') {
+            if (useSkill && attacker.className === 'Thiết Y Vệ') {
                 attacker.hp = Math.min(attacker.maxHp, attacker.hp + 6);
                 addFloatingText(attacker.x, attacker.y, '+6 HP', '#4ade80');
             }
@@ -1279,9 +1281,9 @@ function endPlayerTurn() {
 
     currentPhase = 'ENEMY';
     updateHeaderUI();
-    showTurnBanner('LƯỢT PHE ĐỊCH', 'ENEMY');
+    showTurnBanner('LƯỢT MA GIÁO', 'ENEMY');
 
-    // Hồi máu đầu lượt cho phe địch đứng trên Đài Hồi Phục
+    // Hồi máu đầu lượt cho phe địch đứng trên Linh Tuyền
     applyTerrainHealing('ENEMY');
 
     setTimeout(runEnemyAI, 1100);
@@ -1389,8 +1391,8 @@ function startNewPlayerTurn() {
 
     applyTerrainHealing('PLAYER');
     updateHeaderUI();
-    showTurnBanner('LƯỢT ' + turnCount + ': PHE TA', 'PLAYER');
-    addLog('🚩 Bắt đầu Lượt ' + turnCount + ' của Phe Ta.', 'text-sky-300 font-bold');
+    showTurnBanner('LƯỢT ' + turnCount + ': CHÍNH ĐẠO', 'PLAYER');
+    addLog('🚩 Bắt đầu Lượt ' + turnCount + ' của Chính Đạo.', 'text-sky-300 font-bold');
 }
 
 function applyTerrainHealing(faction) {
@@ -1399,7 +1401,7 @@ function applyTerrainHealing(faction) {
         if (u.hp > 0 && u.faction === faction && mapGrid[u.y][u.x] === 3 && u.hp < u.maxHp) {
             var heal = Math.max(4, Math.round(u.maxHp * 0.25));
             u.hp = Math.min(u.maxHp, u.hp + heal);
-            addFloatingText(u.x, u.y, '+' + heal + ' HP 💠', '#38bdf8');
+            addFloatingText(u.x, u.y, '+' + heal + ' HP 💧', '#38bdf8');
         }
     }
 }
@@ -1442,7 +1444,7 @@ function updateHeaderUI() {
     var badge = document.getElementById('turn-badge');
     var endBtn = document.getElementById('end-turn-btn');
     if (currentPhase === 'PLAYER') {
-        badge.textContent = 'Lượt ' + turnCount + ': Phe Ta';
+        badge.textContent = 'Lượt ' + turnCount + ': Chính Đạo';
         badge.className = 'px-2 py-0.5 rounded-full bg-blue-600 text-white font-semibold';
         endBtn.disabled = false;
     } else {
@@ -1476,10 +1478,10 @@ function updateInspectorUI(unit) {
     document.getElementById('ui-name').textContent = unit.name + ' ' + getElementBadge(unit.element);
     var factionTag = document.getElementById('ui-faction');
     if (unit.faction === 'PLAYER') {
-        factionTag.textContent = 'PHE TA';
+        factionTag.textContent = 'CHÍNH ĐẠO';
         factionTag.className = 'text-[10px] px-1.5 py-0.5 rounded font-bold bg-blue-600 text-white';
     } else {
-        factionTag.textContent = 'PHE ĐỊCH';
+        factionTag.textContent = 'MA GIÁO';
         factionTag.className = 'text-[10px] px-1.5 py-0.5 rounded font-bold bg-rose-600 text-white';
     }
 
@@ -1617,7 +1619,7 @@ function triggerSlashEffect(attacker, target, isSkill, isCrit) {
     });
 }
 
-// --- 14. VÒNG LẶP VẼ ĐỒ HỌA CHÍNH (RENDER LOOP) ---
+// --- 14. VÒNG LẶP VẼ GIANG HỒ (RENDER LOOP) ---
 function renderLoop() {
     animTime += 0.05;
     ctx.save();
