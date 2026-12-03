@@ -1524,16 +1524,23 @@
         attacker.lungeX = (dx / len) * 0.35;
         attacker.lungeY = (dy / len) * 0.35;
 
+        const isXiaoQiaoFanAttack = attacker.name === 'Tiểu Kiều' && attacker.weaponProp === 'fan';
         spawnEffect({
-          type: attacker.range > 1 || isSkill ? 'projectile' : 'slash',
+          type: isXiaoQiaoFanAttack ? 'xiaoqiaoFan' : (attacker.range > 1 || isSkill ? 'projectile' : 'slash'),
           x1: attacker.x,
           y1: attacker.y,
           x2: targetUnit.x,
           y2: targetUnit.y,
-          color: isSkill ? '#f59e0b' : attacker.weaponColor,
+          color: isXiaoQiaoFanAttack ? '#fb7185' : (isSkill ? '#f59e0b' : attacker.weaponColor),
           life: 0,
-          maxLife: 0.32
+          maxLife: isXiaoQiaoFanAttack ? 0.72 : 0.32
         });
+        if (isXiaoQiaoFanAttack) {
+          spawnEffect({
+            type: 'ring', x1: targetUnit.x, y1: targetUnit.y,
+            color: '#f9a8d4', life: 0.12, maxLife: 0.34
+          });
+        }
 
         // Kiểm tra né tránh (đòn kỹ năng có độ chính xác cao hơn)
         const effectiveHit = isSkill ? Math.min(99, preview.hitChance + 8) : preview.hitChance;
@@ -2700,7 +2707,81 @@
 
           ctx.save();
           ctx.globalAlpha = alpha;
-          if (ef.type === 'ring') {
+          if (ef.type === 'xiaoqiaoFan') {
+            const x1 = boardOffsetX + (ef.x1 + 0.5) * tileSize;
+            const y1 = boardOffsetY + (ef.y1 + 0.48) * tileSize;
+            const x2 = boardOffsetX + (ef.x2 + 0.5) * tileSize;
+            const y2 = boardOffsetY + (ef.y2 + 0.48) * tileSize;
+            // Quạt bay vút tới mục tiêu rồi xoay ngược trở về tay Tiểu Kiều.
+            const outbound = 0.62;
+            let travel;
+            if (p < outbound) {
+              const q = p / outbound;
+              travel = q * q * (3 - 2 * q);
+            } else {
+              const q = (p - outbound) / (1 - outbound);
+              travel = 1 - q * q * (3 - 2 * q);
+            }
+            const fx = x1 + (x2 - x1) * travel;
+            const fy = y1 + (y2 - y1) * travel;
+            const angle = Math.atan2(y2 - y1, x2 - x1) + p * Math.PI * 10;
+            const fanSize = Math.max(10, tileSize * 0.23);
+
+            // Vệt sáng mềm phía sau chiếc quạt.
+            ctx.save();
+            ctx.globalAlpha = (1 - p * 0.45) * 0.48;
+            ctx.strokeStyle = '#f9a8d4';
+            ctx.lineWidth = Math.max(3, tileSize * 0.075);
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(fx - Math.cos(angle) * fanSize * 1.8, fy - Math.sin(angle) * fanSize * 1.8);
+            ctx.lineTo(fx, fy);
+            ctx.stroke();
+            ctx.restore();
+
+            // Quạt xếp cánh màu hồng, viền vàng và lõi phát sáng.
+            ctx.save();
+            ctx.translate(fx, fy);
+            ctx.rotate(angle);
+            ctx.shadowColor = '#f472b6';
+            ctx.shadowBlur = tileSize * 0.22;
+            ctx.fillStyle = '#fce7f3';
+            ctx.strokeStyle = '#be185d';
+            ctx.lineWidth = Math.max(1.2, tileSize * 0.025);
+            ctx.beginPath();
+            ctx.moveTo(-fanSize * 0.48, 0);
+            ctx.quadraticCurveTo(-fanSize * 0.12, -fanSize * 0.95, fanSize * 1.05, -fanSize * 0.72);
+            ctx.quadraticCurveTo(fanSize * 1.38, 0, fanSize * 1.05, fanSize * 0.72);
+            ctx.quadraticCurveTo(-fanSize * 0.12, fanSize * 0.95, -fanSize * 0.48, 0);
+            ctx.fill();
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            for (let blade = -2; blade <= 2; blade++) {
+              ctx.strokeStyle = blade % 2 === 0 ? '#f9a8d4' : '#fbbf24';
+              ctx.lineWidth = Math.max(1, tileSize * 0.018);
+              ctx.beginPath();
+              ctx.moveTo(-fanSize * 0.36, 0);
+              ctx.quadraticCurveTo(fanSize * 0.18, blade * fanSize * 0.2, fanSize * 1.05, blade * fanSize * 0.29);
+              ctx.stroke();
+            }
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(-fanSize * 0.38, 0, fanSize * 0.13, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Hạt phép thuật lấp lánh quanh đường bay.
+            ctx.save();
+            ctx.fillStyle = '#fef3c7';
+            for (let spark = 0; spark < 3; spark++) {
+              const phase = p * 18 + spark * (Math.PI * 2 / 3);
+              const radius = fanSize * (0.72 + spark * 0.12);
+              ctx.beginPath();
+              ctx.arc(fx + Math.cos(phase) * radius, fy + Math.sin(phase) * radius, Math.max(1.5, tileSize * 0.035), 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          } else if (ef.type === 'ring') {
             const cx = boardOffsetX + (ef.x1 + 0.5) * tileSize;
             const cy = boardOffsetY + (ef.y1 + 0.5) * tileSize;
             ctx.strokeStyle = ef.color;
