@@ -922,6 +922,7 @@
         reachableTiles: [], // mảng { x, y, cost }
         targetableTiles: [], // mảng { x, y }
         pendingAction: null, // { type: 'attack'|'skill', attackerId, targetX, targetY, preview }
+        actionInProgress: false, // khóa thao tác trong lúc chờ và xem animation tấn công
         hoverTile: null, // { x, y }
         animTime: 0,
         floatingTexts: [], // { x, y, text, color, vy, alpha, life }
@@ -1525,7 +1526,7 @@
         attacker.lungeY = (dy / len) * 0.35;
 
         const isXiaoQiaoFanAttack = attacker.name === 'Tiểu Kiều' && attacker.weaponProp === 'fan';
-        spawnEffect({
+        const fanEffect = spawnEffect({
           type: isXiaoQiaoFanAttack ? 'xiaoqiaoFan' : (attacker.range > 1 || isSkill ? 'projectile' : 'slash'),
           x1: attacker.x,
           y1: attacker.y,
@@ -1533,14 +1534,18 @@
           y2: targetUnit.y,
           color: isXiaoQiaoFanAttack ? '#fb7185' : (isSkill ? '#f59e0b' : attacker.weaponColor),
           life: 0,
-          maxLife: isXiaoQiaoFanAttack ? 0.72 : 0.32
+          maxLife: isXiaoQiaoFanAttack ? 0.72 : 0.32,
+          impactTriggered: false
         });
-        if (isXiaoQiaoFanAttack) {
-          spawnEffect({
-            type: 'ring', x1: targetUnit.x, y1: targetUnit.y,
-            color: '#f9a8d4', life: 0.12, maxLife: 0.34
-          });
-        }
+
+        const resolveImpact = function () {
+          if (isXiaoQiaoFanAttack) {
+            // Vòng sáng chỉ xuất hiện đúng lúc quạt chạm tới mục tiêu.
+            spawnEffect({
+              type: 'ring', x1: targetUnit.x, y1: targetUnit.y,
+              color: '#f9a8d4', life: 0, maxLife: 0.34
+            });
+          }
 
         // Kiểm tra né tránh (đòn kỹ năng có độ chính xác cao hơn)
         const effectiveHit = isSkill ? Math.min(99, preview.hitChance + 8) : preview.hitChance;
@@ -1618,8 +1623,42 @@
         state.targetableTiles = [];
         document.getElementById('combatPreviewBox').classList.add('hidden');
 
+        state.actionInProgress = false;
+        const confirmBtn = document.getElementById('confirmActionBtn');
+        const cancelBtn = document.getElementById('cancelTargetBtn');
+        if (confirmBtn) confirmBtn.disabled = false;
+        if (cancelBtn) cancelBtn.disabled = false;
         checkBattleOutcome();
         refreshAllUI();
+        };
+
+        if (isXiaoQiaoFanAttack) {
+          // Gắn xử lý sát thương vào đúng khung hình quạt chạm mục tiêu.
+          fanEffect.onImpact = resolveImpact;
+        } else {
+          resolveImpact();
+        }
+      }
+
+      function beginConfirmedCombatAction(attacker, targetUnit, isSkill) {
+        if (!attacker || !targetUnit || state.actionInProgress) return;
+        state.actionInProgress = true;
+        const confirmBtn = document.getElementById('confirmActionBtn');
+        const cancelBtn = document.getElementById('cancelTargetBtn');
+        if (confirmBtn) confirmBtn.disabled = true;
+        if (cancelBtn) cancelBtn.disabled = true;
+
+        const isXiaoQiaoFanAttack = attacker.name === 'Tiểu Kiều' && attacker.weaponProp === 'fan';
+        // Dừng một nhịp ngắn để người chơi kịp nhìn trước khi Tiểu Kiều tung quạt.
+        window.setTimeout(function () {
+          if (attacker.hp > 0 && targetUnit.hp > 0) {
+            executeCombatAction(attacker, targetUnit, isSkill);
+          } else {
+            state.actionInProgress = false;
+            if (confirmBtn) confirmBtn.disabled = false;
+            if (cancelBtn) cancelBtn.disabled = false;
+          }
+        }, isXiaoQiaoFanAttack ? 420 : 0);
       }
 
       function applyDamageToUnit(attacker, target, amount, isSkill) {
@@ -2294,6 +2333,7 @@
 
       function spawnEffect(eff) {
         state.effects.push(eff);
+        return eff;
       }
 
       function drawTerrainTile(x, y, terrainType, t) {
@@ -2704,6 +2744,10 @@
           ef.life += 0.016;
           const p = Math.min(1, ef.life / ef.maxLife);
           const alpha = 1 - p;
+          if (ef.type === 'xiaoqiaoFan' && p >= 0.62 && !ef.impactTriggered) {
+            ef.impactTriggered = true;
+            if (typeof ef.onImpact === 'function') ef.onImpact();
+          }
 
           ctx.save();
           ctx.globalAlpha = alpha;
@@ -2894,6 +2938,7 @@
       }
 
       function handleTileClick(gx, gy) {
+        if (state.actionInProgress) return;
         if (!isInsideGrid(gx, gy)) return;
         if (state.phase !== 'player') {
           showToast('Đang diễn ra lượt địch, vui lòng chờ!', 'info');
@@ -2913,7 +2958,7 @@
               state.pendingAction.targetUid === clickedUnit.uid &&
               state.pendingAction.type === state.actionMode
             ) {
-              executeCombatAction(selected, clickedUnit, state.actionMode === 'skill');
+              beginConfirmedCombatAction(selected, clickedUnit, state.actionMode === 'skill');
               return;
             }
             showCombatPreview(selected, clickedUnit, state.actionMode === 'skill');
@@ -3018,15 +3063,16 @@
       });
 
       document.getElementById('confirmActionBtn').addEventListener('click', function () {
-        if (!state.pendingAction) return;
+        if (!state.pendingAction || state.actionInProgress) return;
         const attacker = state.units.find((u) => u.uid === state.pendingAction.attackerId && u.hp > 0);
         const target = state.units.find((u) => u.uid === state.pendingAction.targetUid && u.hp > 0);
         if (attacker && target) {
-          executeCombatAction(attacker, target, state.pendingAction.type === 'skill');
+          beginConfirmedCombatAction(attacker, target, state.pendingAction.type === 'skill');
         }
       });
 
       document.getElementById('cancelTargetBtn').addEventListener('click', function () {
+        if (state.actionInProgress) return;
         state.pendingAction = null;
         document.getElementById('combatPreviewBox').classList.add('hidden');
       });
