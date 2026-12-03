@@ -1648,8 +1648,13 @@
         if (confirmBtn) confirmBtn.disabled = true;
         if (cancelBtn) cancelBtn.disabled = true;
 
+        // Đóng ngay bảng xác nhận khi người chơi đã chốt đòn đánh.
+        // Giữ pendingAction cho tới khi xử lý xong va chạm để không làm mất dữ liệu mục tiêu.
+        document.getElementById('combatPreviewBox').classList.add('hidden');
+
         const isXiaoQiaoFanAttack = attacker.name === 'Tiểu Kiều' && attacker.weaponProp === 'fan';
-        // Dừng một nhịp ngắn để người chơi kịp nhìn trước khi Tiểu Kiều tung quạt.
+        // Chừa khoảng nghỉ sau khi bảng xác nhận biến mất để người chơi quan sát,
+        // rồi mới bắt đầu animation ném quạt của Tiểu Kiều.
         window.setTimeout(function () {
           if (attacker.hp > 0 && targetUnit.hp > 0) {
             executeCombatAction(attacker, targetUnit, isSkill);
@@ -1658,7 +1663,7 @@
             if (confirmBtn) confirmBtn.disabled = false;
             if (cancelBtn) cancelBtn.disabled = false;
           }
-        }, isXiaoQiaoFanAttack ? 420 : 0);
+        }, isXiaoQiaoFanAttack ? 700 : 0);
       }
 
       function applyDamageToUnit(attacker, target, amount, isSkill) {
