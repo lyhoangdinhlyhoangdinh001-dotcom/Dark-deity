@@ -198,6 +198,13 @@
         <button id="musicToggleBtn" type="button" class="btn-cream px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold" aria-pressed="false" title="Bật hoặc tắt nhạc nền">
           ♫ Bật Nhạc
         </button>
+        <div id="uiVolumeControl" class="btn-cream px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5" title="Tăng hoặc giảm âm lượng hiệu ứng UI">
+          <button id="uiSfxToggleBtn" type="button" class="leading-none hover:scale-105 transition" aria-pressed="true" title="Tắt hoặc mở nhanh âm thanh UI">
+            🔊 UI
+          </button>
+          <input id="uiVolumeSlider" type="range" min="0" max="150" step="5" value="100" aria-label="Âm lượng âm thanh UI" class="w-16 sm:w-20 accent-amber-600 cursor-pointer h-1.5" />
+          <span id="uiVolumeLabel" class="min-w-[34px] text-right text-[11px] font-extrabold text-amber-950">100%</span>
+        </div>
       </div>
     </div>
   </header>
@@ -958,10 +965,127 @@
       // Trình duyệt chỉ cho phép phát sau thao tác đầu tiên của người chơi.
       // =========================================================================
       const musicButton = document.getElementById('musicToggleBtn');
+      const uiSfxButton = document.getElementById('uiSfxToggleBtn');
+      const uiVolumeSlider = document.getElementById('uiVolumeSlider');
+      const uiVolumeLabel = document.getElementById('uiVolumeLabel');
       let musicContext = null;
       let musicTimer = null;
       let musicStep = 0;
       let musicEnabled = false;
+      let uiSfxEnabled = true;
+      let uiVolumePercent = 100;
+      let lastSavedUiVolume = 100;
+
+      function ensureAudioContext() {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return null;
+        if (!musicContext) {
+          musicContext = new AudioContextClass();
+        }
+        if (musicContext.state === 'suspended') {
+          musicContext.resume().catch(() => {});
+        }
+        return musicContext;
+      }
+
+      function syncUiVolumeUI() {
+        const effectiveActive = uiSfxEnabled && uiVolumePercent > 0;
+        if (uiVolumeSlider) {
+          uiVolumeSlider.value = String(uiVolumePercent);
+        }
+        if (uiVolumeLabel) {
+          uiVolumeLabel.textContent = uiSfxEnabled ? uiVolumePercent + '%' : 'Tắt';
+        }
+        if (uiSfxButton) {
+          uiSfxButton.textContent = effectiveActive ? '🔊 UI' : '🔇 UI';
+          uiSfxButton.setAttribute('aria-pressed', effectiveActive ? 'true' : 'false');
+        }
+      }
+
+      function setUiVolume(percent, announce = false) {
+        const clamped = Math.max(0, Math.min(150, Number(percent) || 0));
+        uiVolumePercent = clamped;
+        if (clamped > 0) {
+          lastSavedUiVolume = clamped;
+          uiSfxEnabled = true;
+        } else {
+          uiSfxEnabled = false;
+        }
+        syncUiVolumeUI();
+        if (announce && uiSfxEnabled && uiVolumePercent > 0) {
+          ensureAudioContext();
+          setTimeout(() => playUiSound('click'), 25);
+        }
+      }
+
+      // Âm thanh UI chỉnh được mức âm lượng linh hoạt (0% - 150%), không đè lên nhạc nền
+      function playUiSound(kind = 'click') {
+        if (!uiSfxEnabled || uiVolumePercent <= 0) return;
+        try {
+          const ctxAudio = ensureAudioContext();
+          if (!ctxAudio || ctxAudio.state !== 'running') return;
+          const now = ctxAudio.currentTime;
+          const gain = ctxAudio.createGain();
+
+          const presets = {
+            click:   { freqs: [660, 880], step: 0.045, dur: 0.12, vol: 0.28, type: 'triangle' },
+            select:  { freqs: [587.33, 783.99, 987.77], step: 0.04, dur: 0.14, vol: 0.30, type: 'triangle' },
+            move:    { freqs: [440, 659.25], step: 0.045, dur: 0.13, vol: 0.27, type: 'sine' },
+            confirm: { freqs: [523.25, 659.25, 783.99, 1046.5], step: 0.045, dur: 0.18, vol: 0.34, type: 'triangle' },
+            warn:    { freqs: [330, 246.94], step: 0.065, dur: 0.15, vol: 0.28, type: 'sawtooth' }
+          };
+
+          const cfg = presets[kind] || presets.click;
+          const volScale = uiVolumePercent / 100;
+          const targetGain = Math.min(0.65, cfg.vol * volScale);
+
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, targetGain), now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + cfg.step * cfg.freqs.length + cfg.dur);
+          gain.connect(ctxAudio.destination);
+
+          cfg.freqs.forEach((freq, idx) => {
+            const osc = ctxAudio.createOscillator();
+            osc.type = cfg.type;
+            const startAt = now + idx * cfg.step;
+            osc.frequency.setValueAtTime(freq, startAt);
+            osc.connect(gain);
+            osc.start(startAt);
+            osc.stop(startAt + cfg.dur + 0.02);
+          });
+        } catch (err) {
+          console.warn('Không thể phát âm thanh UI:', err);
+        }
+      }
+
+      function toggleUiSound() {
+        if (uiSfxEnabled && uiVolumePercent > 0) {
+          lastSavedUiVolume = uiVolumePercent;
+          uiSfxEnabled = false;
+          syncUiVolumeUI();
+          showToast('Đã tắt âm thanh UI.', 'info');
+        } else {
+          uiSfxEnabled = true;
+          uiVolumePercent = lastSavedUiVolume > 0 ? lastSavedUiVolume : 100;
+          syncUiVolumeUI();
+          ensureAudioContext();
+          setTimeout(() => playUiSound('confirm'), 30);
+          showToast('Đã bật âm thanh UI (' + uiVolumePercent + '%).', 'success');
+        }
+      }
+
+      if (uiSfxButton) {
+        uiSfxButton.addEventListener('click', toggleUiSound);
+      }
+      if (uiVolumeSlider) {
+        uiVolumeSlider.addEventListener('input', function (e) {
+          setUiVolume(e.target.value, false);
+        });
+        uiVolumeSlider.addEventListener('change', function (e) {
+          setUiVolume(e.target.value, true);
+        });
+      }
+      syncUiVolumeUI();
 
       function playMusicNote(frequency, startAt, duration, volume, wave = 'sine') {
         if (!musicContext || musicContext.state !== 'running') return;
@@ -1392,6 +1516,7 @@
       function selectUnit(uid, preferredMode = 'move') {
         const unit = state.units.find((u) => u.uid === uid && u.hp > 0);
         if (!unit) return;
+        playUiSound('select');
 
         state.selectedUnitId = uid;
         state.pendingAction = null;
@@ -1425,23 +1550,31 @@
 
         if (mode === 'move') {
           if (unit.hasMoved) {
+            playUiSound('warn');
             showToast(unit.name + ' đã di chuyển trong lượt này!', 'warn');
             mode = unit.hasActed ? 'move' : 'attack';
+          } else {
+            playUiSound('click');
           }
         } else if (mode === 'attack') {
           if (unit.hasActed) {
+            playUiSound('warn');
             showToast(unit.name + ' đã hành động trong lượt này!', 'warn');
             return;
           }
+          playUiSound('click');
         } else if (mode === 'skill') {
           if (unit.hasActed) {
+            playUiSound('warn');
             showToast(unit.name + ' đã hành động trong lượt này!', 'warn');
             return;
           }
           if (unit.skillCooldown > 0) {
+            playUiSound('warn');
             showToast('Kỹ năng đang hồi (' + unit.skillCooldown + ' lượt)!', 'warn');
             return;
           }
+          playUiSound('click');
         }
 
         state.actionMode = mode;
@@ -1560,6 +1693,7 @@
 
       function moveUnitTo(unit, destX, destY) {
         if (!unit || unit.hp <= 0 || unit.hasMoved) return;
+        playUiSound('move');
         unit.x = destX;
         unit.y = destY;
         unit.hasMoved = true;
@@ -1588,6 +1722,8 @@
       let xiaoQiaoAudioContext = null;
       function playXiaoQiaoFanSound(kind) {
         try {
+          const isImpact = kind === 'impact';
+          if (isImpact && (!uiSfxEnabled || uiVolumePercent <= 0)) return;
           const AudioContextClass = window.AudioContext || window.webkitAudioContext;
           if (!AudioContextClass) return;
           if (!xiaoQiaoAudioContext) xiaoQiaoAudioContext = new AudioContextClass();
@@ -1595,33 +1731,47 @@
           if (audio.state === 'suspended') audio.resume();
           const now = audio.currentTime;
           const master = audio.createGain();
+          const uiScale = isImpact ? Math.min(2.2, uiVolumePercent / 100) : 1;
+          const peakGain = isImpact ? Math.min(0.82, 0.38 * uiScale) : 0.11;
+          const duration = isImpact ? 0.46 : 0.48;
           master.gain.setValueAtTime(0.0001, now);
-          master.gain.exponentialRampToValueAtTime(kind === 'impact' ? 0.16 : 0.11, now + 0.025);
-          master.gain.exponentialRampToValueAtTime(0.0001, now + (kind === 'impact' ? 0.38 : 0.48));
+          master.gain.exponentialRampToValueAtTime(peakGain, now + 0.02);
+          master.gain.exponentialRampToValueAtTime(0.0001, now + duration);
           master.connect(audio.destination);
 
-          if (kind === 'impact') {
-            // Tiếng chạm phép thuật: một tiếng bụp nhẹ và hai nốt leng keng.
-            const thump = audio.createOscillator();
-            const thumpGain = audio.createGain();
-            thump.type = 'sine';
-            thump.frequency.setValueAtTime(190, now);
-            thump.frequency.exponentialRampToValueAtTime( 70, now + 0.16);
-            thumpGain.gain.setValueAtTime(0.65, now);
-            thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-            thump.connect(thumpGain); thumpGain.connect(master);
-            thump.start(now); thump.stop(now + 0.19);
-            [880, 1320].forEach((frequency, index) => {
+          if (isImpact) {
+            // Tiếng quạt hoa phát nổ tại chỗ kẻ địch: tiếng trầm nổ rõ + âm vang sáng.
+            const boom = audio.createOscillator();
+            const boomGain = audio.createGain();
+            boom.type = 'triangle';
+            boom.frequency.setValueAtTime(210, now);
+            boom.frequency.exponentialRampToValueAtTime(52, now + 0.24);
+            boomGain.gain.setValueAtTime(0.95, now);
+            boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+            boom.connect(boomGain); boomGain.connect(master);
+            boom.start(now); boom.stop(now + 0.27);
+
+            const subPunch = audio.createOscillator();
+            const subGain = audio.createGain();
+            subPunch.type = 'sine';
+            subPunch.frequency.setValueAtTime(140, now);
+            subPunch.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+            subGain.gain.setValueAtTime(0.9, now);
+            subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            subPunch.connect(subGain); subGain.connect(master);
+            subPunch.start(now); subPunch.stop(now + 0.31);
+
+            [987.77, 1318.51, 1567.98].forEach((frequency, index) => {
               const chime = audio.createOscillator();
               const gain = audio.createGain();
               chime.type = 'sine';
-              chime.frequency.setValueAtTime(frequency, now + 0.035 + index * 0.045);
+              chime.frequency.setValueAtTime(frequency, now + 0.02 + index * 0.04);
               gain.gain.setValueAtTime(0.0001, now);
-              gain.gain.linearRampToValueAtTime(0.34, now + 0.07 + index * 0.045);
-              gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+              gain.gain.linearRampToValueAtTime(0.55, now + 0.055 + index * 0.04);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
               chime.connect(gain); gain.connect(master);
-              chime.start(now + 0.035 + index * 0.045);
-              chime.stop(now + 0.36);
+              chime.start(now + 0.02 + index * 0.04);
+              chime.stop(now + 0.44);
             });
           } else {
             // Tiếng vút gió pha âm thanh lấp lánh khi quạt rời tay.
@@ -1652,6 +1802,440 @@
         }
       }
 
+
+      // Âm thanh kỹ năng Liên Hoa Vũ của Tiểu Kiều (Web Audio).
+      // cast: dây đàn lướt lên khi múa quạt; heal: chuông ngọc êm khi hồi máu.
+      function playXiaoQiaoSkillSound(kind) {
+        try {
+          if (!uiSfxEnabled || uiVolumePercent <= 0) return;
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          if (!xiaoQiaoAudioContext) xiaoQiaoAudioContext = new AudioContextClass();
+          const audio = xiaoQiaoAudioContext;
+          if (audio.state === 'suspended') audio.resume();
+          const now = audio.currentTime;
+          const vol = Math.min(2.2, uiVolumePercent / 100);
+          const notes = kind === 'heal'
+            ? [783.99, 987.77, 1174.66, 1567.98]
+            : [523.25, 659.25, 783.99, 880.0, 1046.5, 1318.51];
+          const step = kind === 'heal' ? 0.09 : 0.055;
+          const startAt = kind === 'heal' ? 0 : 0.0;
+          notes.forEach((freq, i) => {
+            const t0 = now + startAt + i * step;
+            const osc = audio.createOscillator();
+            const gain = audio.createGain();
+            osc.type = kind === 'heal' ? 'sine' : 'triangle';
+            osc.frequency.setValueAtTime(freq, t0);
+            const peak = Math.min(0.5, (kind === 'heal' ? 0.16 : 0.09) * vol);
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.linearRampToValueAtTime(peak, t0 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + (kind === 'heal' ? 0.7 : 0.32));
+            osc.connect(gain); gain.connect(audio.destination);
+            osc.start(t0); osc.stop(t0 + (kind === 'heal' ? 0.72 : 0.34));
+          });
+        } catch (error) {
+          console.warn('Không thể phát âm thanh kỹ năng Tiểu Kiều:', error);
+        }
+      }
+
+      // Âm thanh đòn Bát Quái của Gia Cát Lượng (Web Audio, không cần tải file ngoài).
+      // launch: phất quạt -> gảy đàn ngũ cung tụ trận -> luồng gió lao tới (khớp với animation ~1.0s)
+      // impact: tiếng chuông đồng + sấm nổ khi Bát Quái chạm địch
+      let zhugeNoiseBuffer = null;
+      function playZhugeSound(kind, isSkill) {
+        try {
+          if (!uiSfxEnabled || uiVolumePercent <= 0) return;
+          const audio = ensureAudioContext();
+          if (!audio) return;
+          const vol = Math.min(2.2, uiVolumePercent / 100);
+          const t0 = audio.currentTime + 0.01;
+
+          if (!zhugeNoiseBuffer || zhugeNoiseBuffer.sampleRate !== audio.sampleRate) {
+            const len = audio.sampleRate;
+            zhugeNoiseBuffer = audio.createBuffer(1, len, audio.sampleRate);
+            const d = zhugeNoiseBuffer.getChannelData(0);
+            for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+          }
+
+          const master = audio.createGain();
+          master.gain.value = Math.min(0.9, 0.55 * vol);
+          master.connect(audio.destination);
+
+          // Tiếng gió: nhiễu lọc dải tần quét từ f0 -> f1
+          const noiseSweep = (at, dur, f0, f1, q, peak) => {
+            const src = audio.createBufferSource();
+            src.buffer = zhugeNoiseBuffer;
+            src.loop = true;
+            const filter = audio.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.Q.value = q;
+            filter.frequency.setValueAtTime(f0, t0 + at);
+            filter.frequency.exponentialRampToValueAtTime(f1, t0 + at + dur);
+            const g = audio.createGain();
+            g.gain.setValueAtTime(0.0001, t0 + at);
+            g.gain.linearRampToValueAtTime(peak, t0 + at + dur * 0.35);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
+            src.connect(filter); filter.connect(g); g.connect(master);
+            src.start(t0 + at);
+            src.stop(t0 + at + dur + 0.05);
+          };
+
+          // Âm thuần: có thể trượt tần số
+          const tone = (at, dur, type, f0, f1, peak, attack) => {
+            const osc = audio.createOscillator();
+            const g = audio.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f0, t0 + at);
+            if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t0 + at + dur);
+            g.gain.setValueAtTime(0.0001, t0 + at);
+            g.gain.linearRampToValueAtTime(peak, t0 + at + (attack || 0.01));
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
+            osc.connect(g); g.connect(master);
+            osc.start(t0 + at);
+            osc.stop(t0 + at + dur + 0.03);
+          };
+
+          // Gảy đàn tranh: tiếng gảy sáng + họa âm quãng tám, tắt nhanh
+          const pluck = (at, freq, peak, decay) => {
+            tone(at, decay, 'triangle', freq, freq, peak, 0.004);
+            tone(at, decay * 0.6, 'sine', freq * 2, freq * 2, peak * 0.35, 0.004);
+          };
+
+          if (kind === 'launch') {
+            // 1) Phất quạt lông: vút gió nhẹ
+            noiseSweep(0.0, 0.42, 700, 3200, 1.2, 0.45);
+            tone(0.02, 0.26, 'sine', 1900, 900, 0.05, 0.03);
+
+            // 2) Trận đồ tụ khí: gam ngũ cung đi lên (Re - Mi - Sol - La - Re cao)
+            const scale = [587.33, 659.25, 783.99, 880.0, 1174.66];
+            if (isSkill) scale.push(1318.51, 1567.98);
+            scale.forEach((f, i) => pluck(0.26 + i * 0.095, f, 0.24, 0.55));
+            pluck(0.26, 293.66, 0.3, 0.9); // nốt trầm làm nền
+
+            // 3) Âm ngân huyền bí tăng dần, rung nhẹ (tremolo)
+            const hum = audio.createOscillator();
+            const hum2 = audio.createOscillator();
+            const humGain = audio.createGain();
+            const lfo = audio.createOscillator();
+            const lfoGain = audio.createGain();
+            hum.type = 'sine';
+            hum2.type = 'triangle';
+            hum.frequency.setValueAtTime(196, t0 + 0.27);
+            hum.frequency.exponentialRampToValueAtTime(392, t0 + 1.0);
+            hum2.frequency.setValueAtTime(197.5, t0 + 0.27);
+            hum2.frequency.exponentialRampToValueAtTime(395, t0 + 1.0);
+            lfo.frequency.value = 9;
+            lfoGain.gain.value = 0.035;
+            humGain.gain.setValueAtTime(0.0001, t0 + 0.27);
+            humGain.gain.linearRampToValueAtTime(0.11, t0 + 0.85);
+            humGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.05);
+            lfo.connect(lfoGain); lfoGain.connect(humGain.gain);
+            hum.connect(humGain); hum2.connect(humGain); humGain.connect(master);
+            hum.start(t0 + 0.27); hum2.start(t0 + 0.27); lfo.start(t0 + 0.27);
+            hum.stop(t0 + 1.08); hum2.stop(t0 + 1.08); lfo.stop(t0 + 1.08);
+
+            // 4) Luồng gió dẫn Bát Quái lao tới địch
+            noiseSweep(0.58, 0.46, 500, 2400, 2.0, 0.5);
+          } else {
+            // Va chạm: tiếng trầm nổ + sấm lách tách
+            tone(0, 0.38, 'sine', 160, 40, 0.95, 0.005);
+            tone(0, 0.22, 'triangle', 240, 70, 0.5, 0.005);
+            noiseSweep(0, 0.24, 4500, 900, 0.8, 0.65);
+
+            // Chuông đồng Bát Quái ngân vang
+            const chord = [1318.51, 1760.0, 2349.32];
+            if (isSkill) chord.push(2637.02);
+            chord.forEach((f, i) => tone(0.015 + i * 0.03, 0.95, 'sine', f, f, 0.26, 0.008));
+            // Tiếng chiêng trầm "đong"
+            tone(0.0, 0.8, 'triangle', 392, 386, 0.32, 0.01);
+            tone(0.0, 0.6, 'sine', 196, 194, 0.3, 0.01);
+            // Lấp lánh tan dần
+            for (let k = 0; k < 5; k++) {
+              tone(0.12 + k * 0.07, 0.3, 'sine', 3000 + k * 380, 2200 + k * 200, 0.05, 0.006);
+            }
+          }
+        } catch (error) {
+          console.warn('Không thể phát âm thanh đòn Gia Cát Lượng:', error);
+        }
+      }
+
+      // Âm thanh đòn đánh của Triệu Vân (Web Audio, không cần tải file ngoài).
+      // Bám đúng mốc thời gian animation: lấy đà -> lao tới -> liên hoàn đâm -> xoay thương -> xuyên tâm -> thu thương.
+      // launch: toàn bộ chuỗi chuyển động; impact: nhát xuyên tâm trúng địch (đúng lúc tính sát thương).
+      function playZhaoYunSound(kind, isSkill) {
+        try {
+          if (!uiSfxEnabled || uiVolumePercent <= 0) return;
+          const audio = ensureAudioContext();
+          if (!audio) return;
+          const vol = Math.min(2.2, uiVolumePercent / 100);
+          const t0 = audio.currentTime + 0.01;
+
+          if (!zhugeNoiseBuffer || zhugeNoiseBuffer.sampleRate !== audio.sampleRate) {
+            const len = audio.sampleRate;
+            zhugeNoiseBuffer = audio.createBuffer(1, len, audio.sampleRate);
+            const d = zhugeNoiseBuffer.getChannelData(0);
+            for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+          }
+
+          const master = audio.createGain();
+          master.gain.value = Math.min(0.9, 0.55 * vol);
+          master.connect(audio.destination);
+
+          const noiseSweep = (at, dur, f0, f1, q, peak) => {
+            const src = audio.createBufferSource();
+            src.buffer = zhugeNoiseBuffer;
+            src.loop = true;
+            const filter = audio.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.Q.value = q;
+            filter.frequency.setValueAtTime(f0, t0 + at);
+            filter.frequency.exponentialRampToValueAtTime(f1, t0 + at + dur);
+            const g = audio.createGain();
+            g.gain.setValueAtTime(0.0001, t0 + at);
+            g.gain.linearRampToValueAtTime(peak, t0 + at + dur * 0.3);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
+            src.connect(filter); filter.connect(g); g.connect(master);
+            src.start(t0 + at);
+            src.stop(t0 + at + dur + 0.05);
+          };
+
+          const tone = (at, dur, type, f0, f1, peak, attack) => {
+            const osc = audio.createOscillator();
+            const g = audio.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f0, t0 + at);
+            if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t0 + at + dur);
+            g.gain.setValueAtTime(0.0001, t0 + at);
+            g.gain.linearRampToValueAtTime(peak, t0 + at + (attack || 0.005));
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
+            osc.connect(g); g.connect(master);
+            osc.start(t0 + at);
+            osc.stop(t0 + at + dur + 0.03);
+          };
+
+          if (kind === 'launch') {
+            // Mốc thời gian lấy đúng từ animation (đơn vị: tỉ lệ vòng đời -> giây)
+            const L = isSkill ? 1.75 : 1.45;
+            const T_WIND = 0.12;
+            const T_DASH = 0.22;
+            const T_FLURRY = isSkill ? 0.66 : 0.60;
+            const T_SPIN = T_FLURRY + 0.12;
+            const T_FINAL = T_SPIN + 0.10;
+            const jabs = isSkill ? 7 : 5;
+
+            // 1) Lấy đà: vải áo sột soạt + khí tụ nhẹ
+            noiseSweep(0, T_WIND * L * 1.2, 400, 1300, 1.5, 0.2);
+            tone(0, T_WIND * L, 'sine', 220, 440, 0.09, 0.04);
+
+            // 2) Lao tới: gió rít nhanh + bước chân nặng
+            const dashAt = T_WIND * L;
+            noiseSweep(dashAt, (T_DASH - T_WIND) * L, 600, 4200, 1.0, 0.6);
+            tone(dashAt, 0.14, 'sine', 150, 60, 0.5, 0.004);
+
+            // 3) Liên hoàn đâm: mỗi nhát "vút" + "keng" nhỏ + đâm trúng "bịch", cao dần theo nhịp
+            const per = (T_FLURRY - T_DASH) / jabs;
+            for (let j = 0; j < jabs; j++) {
+              const start = (T_DASH + j * per) * L;
+              const peakAt = start + 0.35 * per * L;
+              const lift = 1 + j * 0.035;
+              noiseSweep(start, 0.085, 2400 * lift, 5400 * lift, 1.8, 0.42);
+              tone(peakAt, 0.11, 'sine', 2300 * lift, 2300 * lift, 0.13, 0.002);
+              tone(peakAt, 0.07, 'triangle', 3500 * lift, 3500 * lift, 0.06, 0.002);
+              tone(peakAt, 0.08, 'sine', 210, 80, 0.36, 0.003);
+            }
+
+            // 4) Xoay thương tụ lực: tiếng chong chóng rung nhịp + âm tụ lực tăng dần
+            const spinAt = T_FLURRY * L;
+            const spinDur = (T_SPIN - T_FLURRY) * L;
+            {
+              const src = audio.createBufferSource();
+              src.buffer = zhugeNoiseBuffer;
+              src.loop = true;
+              const filter = audio.createBiquadFilter();
+              filter.type = 'bandpass';
+              filter.Q.value = 1.4;
+              filter.frequency.setValueAtTime(900, t0 + spinAt);
+              filter.frequency.exponentialRampToValueAtTime(2200, t0 + spinAt + spinDur);
+              const g = audio.createGain();
+              g.gain.setValueAtTime(0.0001, t0 + spinAt);
+              g.gain.linearRampToValueAtTime(0.28, t0 + spinAt + spinDur * 0.5);
+              g.gain.exponentialRampToValueAtTime(0.0001, t0 + spinAt + spinDur + 0.04);
+              const lfo = audio.createOscillator();
+              const lfoGain = audio.createGain();
+              lfo.frequency.value = 12;
+              lfoGain.gain.value = 0.2;
+              lfo.connect(lfoGain); lfoGain.connect(g.gain);
+              src.connect(filter); filter.connect(g); g.connect(master);
+              src.start(t0 + spinAt); lfo.start(t0 + spinAt);
+              src.stop(t0 + spinAt + spinDur + 0.08); lfo.stop(t0 + spinAt + spinDur + 0.08);
+            }
+            tone(spinAt, spinDur, 'triangle', 300, 1100, 0.08, 0.03);
+
+            // 5) Nhát xuyên tâm: gió rít dồn lực trước khi trúng (tiếng trúng do impact đảm nhiệm)
+            noiseSweep(T_SPIN * L, 0.10 * L, 800, 6000, 0.9, 0.7);
+
+            // 6) Thu thương lùi về: gió nhẹ tan dần
+            noiseSweep(T_FINAL * L, 0.2, 1500, 500, 1.2, 0.2);
+          } else {
+            // Nhát xuyên tâm trúng địch: nổ trầm + tiếng nứt + thương ngân vang kim loại
+            tone(0, 0.36, 'sine', 170, 45, 0.95, 0.004);
+            noiseSweep(0, 0.14, 7000, 1500, 0.7, 0.7);
+            tone(0.004, 0.7, 'sine', 1760, 1760, 0.22, 0.003);
+            tone(0.004, 0.5, 'sine', 2637, 2637, 0.14, 0.003);
+            tone(0.004, 0.35, 'triangle', 3520, 3520, 0.07, 0.003);
+            if (isSkill) {
+              tone(0.02, 0.9, 'sine', 1318.51, 1318.51, 0.2, 0.01);
+              for (let k = 0; k < 4; k++) {
+                tone(0.08 + k * 0.06, 0.25, 'sine', 3200 + k * 420, 2400 + k * 200, 0.05, 0.005);
+              }
+            }
+          }
+        } catch (error) {
+          console.warn('Không thể phát âm thanh đòn Triệu Vân:', error);
+        }
+      }
+
+      // Âm thanh đòn đánh của Quan Vũ (Web Audio, không cần tải file ngoài).
+      // Bám đúng mốc animation: lao tới -> hất địch lên -> bay lên -> chém trăng lưỡi liềm trên không
+      // -> địch rơi xuống -> biến mất rồi hiện lại ở ô cũ.
+      // launch: toàn bộ chuỗi chuyển động; impact: nhát chém quyết định trúng địch (lúc tính sát thương).
+      function playGuanYuSound(kind, isSkill) {
+        try {
+          if (!uiSfxEnabled || uiVolumePercent <= 0) return;
+          const audio = ensureAudioContext();
+          if (!audio) return;
+          const vol = Math.min(2.2, uiVolumePercent / 100);
+          const t0 = audio.currentTime + 0.01;
+
+          if (!zhugeNoiseBuffer || zhugeNoiseBuffer.sampleRate !== audio.sampleRate) {
+            const len = audio.sampleRate;
+            zhugeNoiseBuffer = audio.createBuffer(1, len, audio.sampleRate);
+            const d = zhugeNoiseBuffer.getChannelData(0);
+            for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+          }
+
+          const master = audio.createGain();
+          master.gain.value = Math.min(0.9, 0.55 * vol);
+          master.connect(audio.destination);
+
+          const noiseSweep = (at, dur, f0, f1, q, peak) => {
+            const src = audio.createBufferSource();
+            src.buffer = zhugeNoiseBuffer;
+            src.loop = true;
+            const filter = audio.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.Q.value = q;
+            filter.frequency.setValueAtTime(f0, t0 + at);
+            filter.frequency.exponentialRampToValueAtTime(f1, t0 + at + dur);
+            const g = audio.createGain();
+            g.gain.setValueAtTime(0.0001, t0 + at);
+            g.gain.linearRampToValueAtTime(peak, t0 + at + dur * 0.35);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
+            src.connect(filter); filter.connect(g); g.connect(master);
+            src.start(t0 + at);
+            src.stop(t0 + at + dur + 0.05);
+          };
+
+          const tone = (at, dur, type, f0, f1, peak, attack) => {
+            const osc = audio.createOscillator();
+            const g = audio.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f0, t0 + at);
+            if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(f1, t0 + at + dur);
+            g.gain.setValueAtTime(0.0001, t0 + at);
+            g.gain.linearRampToValueAtTime(peak, t0 + at + (attack || 0.005));
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
+            osc.connect(g); g.connect(master);
+            osc.start(t0 + at);
+            osc.stop(t0 + at + dur + 0.03);
+          };
+
+          // Tiếng gầm trầm (sóng răng cưa lọc thấp) cho khí thế Thanh Long
+          const roar = (at, dur, f0, f1, peak) => {
+            const osc = audio.createOscillator();
+            const filter = audio.createBiquadFilter();
+            const g = audio.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f0, t0 + at);
+            osc.frequency.exponentialRampToValueAtTime(f1, t0 + at + dur);
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(420, t0 + at);
+            filter.frequency.exponentialRampToValueAtTime(240, t0 + at + dur);
+            g.gain.setValueAtTime(0.0001, t0 + at);
+            g.gain.linearRampToValueAtTime(peak, t0 + at + dur * 0.25);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
+            osc.connect(filter); filter.connect(g); g.connect(master);
+            osc.start(t0 + at);
+            osc.stop(t0 + at + dur + 0.03);
+          };
+
+          if (kind === 'launch') {
+            const L = isSkill ? 1.78 : 1.58;
+
+            // 1) Lao tới (0 - 0.16): gió rít + bốn bước chân dồn dập nặng nề
+            noiseSweep(0, 0.16 * L, 400, 1800, 1.1, 0.4);
+            [0.03, 0.07, 0.11, 0.145].forEach((pp) => {
+              tone(pp * L, 0.12, 'sine', 115, 50, 0.5, 0.004);
+            });
+
+            // 2) Hất địch lên (0.16 - 0.32): gió vút từ dưới lên + tiếng trống trầm
+            noiseSweep(0.16 * L, 0.16 * L, 500, 3000, 1.3, 0.5);
+            tone(0.18 * L, 0.3, 'sine', 125, 48, 0.8, 0.005);
+            tone(0.18 * L, 0.16, 'triangle', 300, 900, 0.12, 0.01);
+
+            // 3) Quan Vũ bay lên (0.28 - 0.43): âm bay lên nhẹ và thoáng
+            tone(0.28 * L, 0.15 * L, 'sine', 220, 660, 0.09, 0.03);
+            noiseSweep(0.28 * L, 0.15 * L, 700, 1600, 1.0, 0.15);
+
+            // 4) Nhát chém thứ nhất (0.45 - 0.58): vút xuống nặng + kim loại ngân
+            noiseSweep(0.45 * L, 0.13 * L, 3600, 700, 1.1, 0.7);
+            tone(0.45 * L, 0.13 * L, 'triangle', 1000, 260, 0.22, 0.01);
+            tone(0.55 * L, 0.45, 'sine', 1174.66, 1174.66, 0.08, 0.004);
+
+            // 5) Nhát chém thứ hai (0.60 - 0.73): vút ngược lên từ phía dưới
+            noiseSweep(0.60 * L, 0.13 * L, 700, 3400, 1.1, 0.75);
+            tone(0.60 * L, 0.13 * L, 'triangle', 300, 1100, 0.22, 0.01);
+            tone(0.70 * L, 0.5, 'sine', 1396.91, 1396.91, 0.08, 0.004);
+
+            // 6) Kỹ năng: nhát chém thứ ba kèm tiếng gầm rồng Thanh Long
+            if (isSkill) {
+              noiseSweep(0.72 * L, 0.14 * L, 3800, 600, 1.0, 0.8);
+              tone(0.72 * L, 0.14 * L, 'triangle', 1200, 200, 0.25, 0.01);
+              roar(0.72 * L, 0.6, 88, 56, 0.3);
+            }
+
+            // 7) Địch rơi xuống (0.80 - 0.95): tiếng rít rơi
+            tone(0.80 * L, 0.15 * L, 'sine', 950, 200, 0.07, 0.02);
+
+            // 8) Biến mất rồi hiện lại ở ô cũ (0.82 - 0.995): lấp lánh bay đi, chuông ngọc báo hiện lại
+            for (let k = 0; k < 4; k++) {
+              tone((0.82 + k * 0.022) * L, 0.2, 'sine', 2200 + k * 330, 3200 + k * 330, 0.05, 0.005);
+            }
+            tone(0.90 * L, 0.45, 'sine', 880, 880, 0.14, 0.01);
+            tone(0.92 * L, 0.4, 'sine', 1318.51, 1318.51, 0.1, 0.01);
+          } else {
+            // Nhát chém quyết định trúng địch: nổ trầm, nứt vang, lưỡi đao ngân + chiêng đồng
+            tone(0, 0.5, 'sine', 140, 35, 1.0, 0.004);
+            tone(0, 0.3, 'triangle', 220, 60, 0.5, 0.004);
+            noiseSweep(0, 0.2, 6000, 900, 0.8, 0.7);
+            [1046.5, 1568.0, 2093.0].forEach((f, i) => {
+              tone(0.004 + i * 0.015, 0.9, 'sine', f, f, 0.22 - i * 0.04, 0.004);
+            });
+            tone(0, 0.9, 'triangle', 196, 192, 0.34, 0.01);
+            tone(0, 0.7, 'sine', 392, 388, 0.2, 0.01);
+            if (isSkill) {
+              tone(0.01, 1.1, 'sine', 2637.02, 2637.02, 0.14, 0.006);
+              roar(0, 0.55, 80, 50, 0.3);
+              for (let k = 0; k < 5; k++) {
+                tone(0.08 + k * 0.06, 0.28, 'sine', 3000 + k * 380, 2300 + k * 200, 0.05, 0.005);
+              }
+            }
+          }
+        } catch (error) {
+          console.warn('Không thể phát âm thanh đòn Quan Vũ:', error);
+        }
+      }
+
       function executeCombatAction(attacker, targetUnit, isSkill) {
         if (!attacker || attacker.hp <= 0 || !targetUnit || targetUnit.hp <= 0) return;
 
@@ -1669,31 +2253,45 @@
         const dy = targetUnit.y - attacker.y;
         const len = Math.max(1, Math.hypot(dx, dy));
         const isXiaoQiaoFanAttack = attacker.name === 'Tiểu Kiều' && attacker.weaponProp === 'fan';
-        // Triệu Vân dùng liên hoàn thương cho cả đòn thường và kỹ năng đơn mục tiêu.
+        // Triệu Vân dùng vũ lốc ngân thương (Bạch Long Cuồng Phong) thay vì chuỗi đâm thẳng cũ.
         const isZhaoYunSpearCombo = attacker.name === 'Triệu Vân' && attacker.weaponProp === 'spear';
-        // Đòn thường riêng của Quan Vũ: toàn bộ chuyển động được dựng bằng offset
+        // Đòn đánh của Quan Vũ: toàn bộ chuyển động được dựng bằng offset
         // hình ảnh, không thay đổi tọa độ ô thực tế của hai đơn vị.
-        const isGuanYuAirCombo = attacker.name === 'Quan Vũ' && attacker.weaponProp === 'guandao' && !isSkill;
-        if (!isGuanYuAirCombo) {
+        const isGuanYuAirCombo = attacker.name === 'Quan Vũ' && attacker.weaponProp === 'guandao';
+        // Gia Cát Lượng dùng quạt lông triển khai đòn đánh Bát Quái riêng.
+        const isZhugeBagua = attacker.name === 'Gia Cát Lượng' && attacker.weaponProp === 'feather_fan';
+        if (!isGuanYuAirCombo && !isZhaoYunSpearCombo) {
           attacker.lungeX = (dx / len) * 0.35;
           attacker.lungeY = (dy / len) * 0.35;
         }
-        if (isXiaoQiaoFanAttack) playXiaoQiaoFanSound('launch');
+        if (isXiaoQiaoFanAttack) {
+          playXiaoQiaoFanSound('launch');
+          if (isSkill) playXiaoQiaoSkillSound('cast');
+        }
+        if (isZhugeBagua) playZhugeSound('launch', isSkill);
+        if (isZhaoYunSpearCombo) playZhaoYunSound('launch', isSkill);
+        if (isGuanYuAirCombo) playGuanYuSound('launch', isSkill);
         const fanEffect = spawnEffect({
-          type: isXiaoQiaoFanAttack ? 'xiaoqiaoLotus' : (isZhaoYunSpearCombo ? 'zhaoYunSpearCombo' : (isGuanYuAirCombo ? 'guanyuAirCombo' : (attacker.range > 1 || isSkill ? 'projectile' : 'slash'))),
+          type: isXiaoQiaoFanAttack ? (isSkill ? 'xiaoqiaoSkill' : 'xiaoqiaoLotus') : (isZhaoYunSpearCombo ? 'zhaoYunSpearCombo' : (isGuanYuAirCombo ? 'guanyuAirCombo' : (isZhugeBagua ? (isSkill ? 'zhugeSkill' : 'zhugeBagua') : (attacker.range > 1 || isSkill ? 'projectile' : 'slash')))),
           x1: attacker.x,
           y1: attacker.y,
           x2: targetUnit.x,
           y2: targetUnit.y,
-          attacker: isGuanYuAirCombo ? attacker : null,
-          target: isGuanYuAirCombo ? targetUnit : null,
-          color: isXiaoQiaoFanAttack ? '#fb7185' : (isSkill ? '#f59e0b' : attacker.weaponColor),
+          attacker: (isGuanYuAirCombo || isXiaoQiaoFanAttack || isZhaoYunSpearCombo || (isZhugeBagua && isSkill)) ? attacker : null,
+          target: (isGuanYuAirCombo || isZhaoYunSpearCombo) ? targetUnit : null,
+          color: isXiaoQiaoFanAttack ? '#fb7185' : (isZhugeBagua ? '#60a5fa' : (isSkill ? '#f59e0b' : attacker.weaponColor)),
           life: 0,
-          maxLife: isXiaoQiaoFanAttack ? 1.75 : (isZhaoYunSpearCombo ? 1.02 : (isGuanYuAirCombo ? 1.55 : 0.32)),
-          impactTriggered: false
+          maxLife: isXiaoQiaoFanAttack ? (isSkill ? 2.15 : 1.55) : (isZhaoYunSpearCombo ? (isSkill ? 1.75 : 1.45) : (isGuanYuAirCombo ? (isSkill ? 1.78 : 1.58) : (isZhugeBagua ? (isSkill ? 2.3 : 1.22) : 0.32))),
+          impactTriggered: false,
+          promoted: Boolean(attacker.promoted),
+          aoe: preview.aoeRadius || 0,
+          isSkill: (isZhugeBagua || isXiaoQiaoFanAttack || isGuanYuAirCombo || isZhaoYunSpearCombo) && isSkill
         });
 
         const resolveImpact = function () {
+          if (isZhugeBagua) playZhugeSound('impact', isSkill);
+          if (isZhaoYunSpearCombo) playZhaoYunSound('impact', isSkill);
+          if (isGuanYuAirCombo) playGuanYuSound('impact', isSkill);
           if (isXiaoQiaoFanAttack) {
             playXiaoQiaoFanSound('impact');
             // Sen nổ sáng đúng thời điểm chạm mục tiêu.
@@ -1759,6 +2357,14 @@
           const healed = Math.min(healTarget.maxHp - healTarget.hp, preview.healAmount);
           healTarget.hp += healed;
           spawnFloatingText(healTarget.x, healTarget.y, '+' + healed + ' HP', '#16a34a');
+          if (attacker.name === 'Tiểu Kiều') {
+            // Dòng cánh hoa chữa lành bay từ tâm nở hoa tới đồng minh được hồi máu.
+            spawnEffect({
+              type: 'xiaoqiaoHeal', x1: targetUnit.x, y1: targetUnit.y, x2: healTarget.x, y2: healTarget.y,
+              color: '#86efac', life: 0, maxLife: 1.35, promoted: Boolean(attacker.promoted)
+            });
+            playXiaoQiaoSkillSound('heal');
+          }
           addLog(
             attacker.name + ' dùng ' + skill.name + ' hồi ' + healed + ' HP cho ' + healTarget.name + '!',
             'text-emerald-700 font-semibold'
@@ -1775,6 +2381,14 @@
             ) {
               ally.tempAtkBuff = Math.max(ally.tempAtkBuff, preview.buffAtk);
               spawnFloatingText(ally.x, ally.y - 0.3, '+' + preview.buffAtk + ' CÔNG', '#d97706');
+              if (attacker.name === 'Gia Cát Lượng') {
+                // Luồng khí Bát Quái bay từ Gia Cát Lượng tới từng đồng minh được tăng Công.
+                spawnEffect({
+                  type: 'zhugeBuff', x1: attacker.x, y1: attacker.y, x2: ally.x, y2: ally.y,
+                  delay: 0.06 * manhattanDist(ally.x, ally.y, attacker.x, attacker.y),
+                  color: '#fde68a', life: 0, maxLife: 1.5, promoted: Boolean(attacker.promoted)
+                });
+              }
             }
           });
           addLog(attacker.name + ' kích hoạt ' + skill.name + ', tăng +' + preview.buffAtk + ' Công cho đồng minh!', 'text-amber-800 font-semibold');
@@ -1808,6 +2422,9 @@
           fanEffect.onImpact = resolveImpact;
         } else if (isGuanYuAirCombo) {
           // Quan Vũ chỉ gây sát thương ở nhát chém thứ hai trên không.
+          fanEffect.onImpact = resolveImpact;
+        } else if (isZhugeBagua) {
+          // Gia Cát Lượng chỉ gây sát thương khi vòng Bát Quái va chạm mục tiêu.
           fanEffect.onImpact = resolveImpact;
         } else {
           resolveImpact();
@@ -1969,6 +2586,7 @@
       function finishCurrentUnitTurn() {
         const unit = getSelectedUnit();
         if (!unit || unit.faction !== 'player' || state.phase !== 'player') return;
+        playUiSound('click');
         unit.hasMoved = true;
         unit.hasActed = true;
         state.pendingAction = null;
@@ -2515,106 +3133,368 @@
         return eff;
       }
 
-      function drawTerrainTile(x, y, terrainType, t) {
-        const info = TERRAIN_INFO[terrainType] || TERRAIN_INFO.plains;
-        const px = boardOffsetX + x * tileSize;
-        const py = boardOffsetY + y * tileSize;
-        const pad = 2;
+      // =========================================================================
+      // ĐỊA HÌNH TỰ NHIÊN: nền cỏ liền mạch + hồ nước / rừng trúc / đá có hình dạng hữu cơ
+      // (lớp tĩnh được vẽ sẵn vào canvas phụ, lớp động: sóng nước, sen, trúc đung đưa)
+      // =========================================================================
+      const terrainCache = { key: '', layer: null, data: null };
 
-        ctx.fillStyle = (x + y) % 2 === 0 ? info.baseColor : info.altColor;
-        roundRect(ctx, px + pad, py + pad, tileSize - pad * 2, tileSize - pad * 2, 10);
-        ctx.fill();
+      function makeRng(seed) {
+        let s = (Math.imul((seed | 0) + 101, 2654435761) >>> 0) || 1;
+        return function () {
+          s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+          return s / 4294967296;
+        };
+      }
 
-        ctx.strokeStyle = info.borderColor;
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-
-        // Trang trí địa hình chibi nhẹ nhàng
-        ctx.save();
-        if (terrainType === 'forest') {
-          // Cụm tre xanh nhỏ xinh
-          const sway = Math.sin(t * 2.2 + x * 0.8 + y) * 1.8;
-          ctx.strokeStyle = '#2e7d32';
-          ctx.lineWidth = Math.max(2, tileSize * 0.045);
-          ctx.lineCap = 'round';
-          const b1x = px + tileSize * 0.34;
-          const b2x = px + tileSize * 0.66;
-          const baseY = py + tileSize * 0.82;
-          const topY = py + tileSize * 0.28;
-
-          ctx.beginPath();
-          ctx.moveTo(b1x, baseY);
-          ctx.lineTo(b1x + sway, topY);
-          ctx.moveTo(b2x, baseY);
-          ctx.lineTo(b2x + sway * 0.85, topY + tileSize * 0.08);
-          ctx.stroke();
-
-          // Lá trúc
-          ctx.fillStyle = '#4caf50';
-          ctx.beginPath();
-          ctx.ellipse(b1x + sway + 4, topY + 4, tileSize * 0.09, tileSize * 0.035, -0.4, 0, Math.PI * 2);
-          ctx.ellipse(b2x + sway - 4, topY + 10, tileSize * 0.09, tileSize * 0.035, 0.4, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (terrainType === 'stone') {
-          // Viên đá thành quách bo tròn
-          ctx.fillStyle = '#d9b378';
-          ctx.strokeStyle = '#9c7338';
-          ctx.lineWidth = 1.4;
-          roundRect(ctx, px + tileSize * 0.22, py + tileSize * 0.48, tileSize * 0.56, tileSize * 0.32, 6);
-          ctx.fill();
-          ctx.stroke();
-        } else if (terrainType === 'water') {
-          // Sóng nước nhẹ + hoa sen nhỏ (chỉ một số ô, mỗi ô tối đa một hoa)
-          const seed = (x * 7 + y * 13 + x * y * 3) % 3;
-          const bob = Math.sin(t * 1.8 + x * 1.3 + y * 0.9) * tileSize * 0.012;
-          const waveShift = Math.sin(t * 2.5 + x + y) * 3;
-
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 1.6;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(px + tileSize * 0.24 + waveShift, py + tileSize * 0.7);
-          ctx.quadraticCurveTo(
-            px + tileSize * 0.5 + waveShift,
-            py + tileSize * 0.64,
-            px + tileSize * 0.76 + waveShift,
-            py + tileSize * 0.7
-          );
-          ctx.stroke();
-
-          if (seed === 0) {
-            // Lá sen nhỏ
-            const cx = px + tileSize * 0.5;
-            const cy = py + tileSize * 0.34 + bob;
-            const r = tileSize * 0.14;
-            ctx.save();
-            ctx.translate(cx, cy);
-            ctx.scale(1, 0.75);
-            ctx.fillStyle = '#6fcf7f';
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.arc(0, 0, r, 0.4, Math.PI * 2 - 0.4);
-            ctx.closePath();
-            ctx.fill();
-
-            // Hoa sen: 5 cánh hồng + nhụy vàng
-            ctx.fillStyle = '#f9a8d4';
-            for (let i = 0; i < 5; i++) {
-              ctx.save();
-              ctx.rotate((i * Math.PI * 2) / 5);
-              ctx.beginPath();
-              ctx.ellipse(r * 0.42, 0, r * 0.42, r * 0.24, 0, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
+      function buildTerrainData(stage) {
+        const rnd = makeRng((stage.id || 0) * 31 + 7);
+        const rows = [];
+        for (let y = 0; y < stage.rows; y++) {
+          const row = [];
+          for (let x = 0; x < stage.cols; x++) {
+            const blobs = [];
+            for (let i = 0; i < 4; i++) {
+              blobs.push({ dx: (rnd() - 0.5) * 0.28, dy: (rnd() - 0.5) * 0.28, r: 0.46 + rnd() * 0.16 });
             }
-            ctx.fillStyle = '#facc15';
-            ctx.beginPath();
-            ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
+            const items = [];
+            for (let i = 0; i < 6; i++) items.push({ a: rnd(), b: rnd(), c: rnd() });
+            row.push({ type: stage.terrainGrid[y][x], blobs, items });
+          }
+          rows.push(row);
+        }
+        return rows;
+      }
+
+      // Tô một "vệt" địa hình hữu cơ: các vòng tròn lệch nhẹ + nối liền giữa các ô cùng loại
+      function paintTerrainBlob(c, stage, data, type, rScale, color, blur, dpr) {
+        const T = tileSize;
+        const sameAt = (x, y) => {
+          const cx = Math.min(stage.cols - 1, Math.max(0, x));
+          const cy = Math.min(stage.rows - 1, Math.max(0, y));
+          return stage.terrainGrid[cy][cx] === type;
+        };
+        c.save();
+        c.fillStyle = color;
+        c.strokeStyle = color;
+        c.lineCap = 'round';
+        c.lineWidth = T * 0.96 * rScale;
+        if (blur > 0) {
+          c.shadowColor = color;
+          c.shadowBlur = T * blur * dpr;
+        }
+        for (let y = 0; y < stage.rows; y++) {
+          for (let x = 0; x < stage.cols; x++) {
+            if (stage.terrainGrid[y][x] !== type) continue;
+            const cx = (x + 0.5) * T;
+            const cy = (y + 0.5) * T;
+            const tile = data[y][x];
+            c.beginPath();
+            tile.blobs.forEach((b) => {
+              const bx = cx + b.dx * T;
+              const by = cy + b.dy * T;
+              const br = b.r * T * rScale;
+              c.moveTo(bx + br, by);
+              c.arc(bx, by, br, 0, Math.PI * 2);
+            });
+            c.fill();
+
+            const links = [];
+            if (x + 1 >= stage.cols || sameAt(x + 1, y)) links.push([T, 0]);
+            if (y + 1 >= stage.rows || sameAt(x, y + 1)) links.push([0, T]);
+            if (x === 0) links.push([-T, 0]);
+            if (y === 0) links.push([0, -T]);
+            links.forEach(([dx, dy]) => {
+              c.beginPath();
+              c.moveTo(cx, cy);
+              c.lineTo(cx + dx, cy + dy);
+              c.stroke();
+            });
+            // lấp góc giữa 4 ô cùng loại bằng một vòng tròn mềm
+            if (x + 1 < stage.cols && y + 1 < stage.rows && sameAt(x + 1, y) && sameAt(x, y + 1) && sameAt(x + 1, y + 1)) {
+              c.beginPath();
+              c.arc(cx + T / 2, cy + T / 2, T * 0.42 * rScale, 0, Math.PI * 2);
+              c.fill();
+            }
           }
         }
-        ctx.restore();
+        c.restore();
+      }
+
+      // Phong cách chibi: nền phẳng pastel, ít chi tiết, vật thể bo tròn có viền đậm
+      function buildTerrainLayer(stage) {
+        const T = tileSize;
+        const W = T * stage.cols;
+        const H = T * stage.rows;
+        const dpr = canvas.width / W;
+        const off = document.createElement('canvas');
+        off.width = Math.ceil(W * dpr);
+        off.height = Math.ceil(H * dpr);
+        const c = off.getContext('2d');
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const data = buildTerrainData(stage);
+        const rnd = makeRng((stage.id || 0) * 57 + 3);
+
+        // 1) Nền cỏ phẳng, dịu mắt (chỉ chuyển màu rất nhẹ)
+        const grad = c.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, '#e6f5b8');
+        grad.addColorStop(1, '#d9efa5');
+        c.fillStyle = grad;
+        c.fillRect(0, 0, W, H);
+
+        // vài mảng sáng thật lớn và mờ để nền không quá phẳng
+        for (let i = 0; i < 4; i++) {
+          const gx = rnd() * W;
+          const gy = rnd() * H;
+          const gr = Math.max(W, H) * (0.22 + rnd() * 0.12);
+          const g = c.createRadialGradient(gx, gy, 0, gx, gy, gr);
+          g.addColorStop(0, 'rgba(250, 255, 215, 0.45)');
+          g.addColorStop(1, 'rgba(250, 255, 215, 0)');
+          c.fillStyle = g;
+          c.beginPath();
+          c.arc(gx, gy, gr, 0, Math.PI * 2);
+          c.fill();
+        }
+
+        // 2) Hồ nước chibi: viền xanh đậm bo tròn, nước pastel, mảng sáng bên trong
+        paintTerrainBlob(c, stage, data, 'water', 1.13, '#4fa3d6', 0, dpr);
+        paintTerrainBlob(c, stage, data, 'water', 1.0, '#a6defa', 0, dpr);
+        paintTerrainBlob(c, stage, data, 'water', 0.62, '#c3ecfd', 0.1, dpr);
+
+        // 3) Rừng trúc: mảng cỏ xanh dịu có viền mờ, hòa vào nền
+        paintTerrainBlob(c, stage, data, 'forest', 0.98, '#c9e99a', 0.22, dpr);
+
+        // 4) Cao nguyên đá: mảng đất sáng mờ viền
+        paintTerrainBlob(c, stage, data, 'stone', 0.92, '#eadfbd', 0.22, dpr);
+
+        // 5) Trang trí đồng bằng: rất thưa, nhỏ, chỉ nằm ở góc ô để không rối và không che nhân vật
+        for (let y = 0; y < stage.rows; y++) {
+          for (let x = 0; x < stage.cols; x++) {
+            const tile = data[y][x];
+            if (tile.type !== 'plains') continue;
+            const it = tile.items[0];
+            const corner = tile.items[1];
+            const gx = (x + (corner.a < 0.5 ? 0.10 + corner.a * 0.24 : 0.66 + (corner.a - 0.5) * 0.24)) * T;
+            const gy = (y + (corner.b < 0.5 ? 0.12 + corner.b * 0.24 : 0.66 + (corner.b - 0.5) * 0.24)) * T;
+            if (it.c > 0.82) {
+              // bông hoa nhỏ xinh: 5 cánh + nhụy
+              c.fillStyle = it.a > 0.5 ? '#ffffff' : '#ffd1e0';
+              c.strokeStyle = 'rgba(190, 120, 140, 0.45)';
+              c.lineWidth = Math.max(1, T * 0.012);
+              for (let k = 0; k < 5; k++) {
+                const ang = (k * Math.PI * 2) / 5;
+                c.beginPath();
+                c.arc(gx + Math.cos(ang) * T * 0.026, gy + Math.sin(ang) * T * 0.026, T * 0.022, 0, Math.PI * 2);
+                c.fill();
+                c.stroke();
+              }
+              c.fillStyle = '#ffd54a';
+              c.beginPath();
+              c.arc(gx, gy, T * 0.018, 0, Math.PI * 2);
+              c.fill();
+            } else if (it.c < 0.18) {
+              // một cụm cỏ nhỏ, màu gần nền nên không gây rối
+              c.strokeStyle = '#b5d97a';
+              c.lineWidth = Math.max(1.5, T * 0.026);
+              c.lineCap = 'round';
+              c.beginPath();
+              c.moveTo(gx - T * 0.035, gy);
+              c.lineTo(gx - T * 0.05, gy - T * 0.065);
+              c.moveTo(gx, gy);
+              c.lineTo(gx, gy - T * 0.085);
+              c.moveTo(gx + T * 0.035, gy);
+              c.lineTo(gx + T * 0.05, gy - T * 0.065);
+              c.stroke();
+            }
+          }
+        }
+
+        // 6) Đá chibi: tảng tròn trịa, viền nâu đậm, điểm sáng
+        const rocks = [];
+        for (let y = 0; y < stage.rows; y++) {
+          for (let x = 0; x < stage.cols; x++) {
+            const tile = data[y][x];
+            if (tile.type !== 'stone') continue;
+            for (let i = 0; i < 2; i++) {
+              const it = tile.items[i];
+              const big = i === 0;
+              rocks.push({
+                x: (x + (big ? 0.36 : 0.68) + (it.a - 0.5) * 0.12) * T,
+                y: (y + (big ? 0.62 : 0.36) + (it.b - 0.5) * 0.12) * T,
+                s: T * (big ? 0.19 + it.c * 0.04 : 0.12 + it.c * 0.03)
+              });
+            }
+          }
+        }
+        rocks.sort((a, b) => a.y - b.y);
+        rocks.forEach((r) => {
+          c.save();
+          c.translate(r.x, r.y);
+          c.fillStyle = 'rgba(120, 100, 60, 0.18)';
+          c.beginPath();
+          c.ellipse(0, r.s * 0.72, r.s * 1.05, r.s * 0.32, 0, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = '#d8ccb0';
+          c.strokeStyle = '#8b7a56';
+          c.lineWidth = Math.max(1.6, T * 0.03);
+          c.lineJoin = 'round';
+          c.beginPath();
+          c.moveTo(-r.s, r.s * 0.45);
+          c.quadraticCurveTo(-r.s * 1.1, -r.s * 0.5, -r.s * 0.3, -r.s * 0.85);
+          c.quadraticCurveTo(r.s * 0.6, -r.s * 1.0, r.s * 1.0, -r.s * 0.1);
+          c.quadraticCurveTo(r.s * 1.1, r.s * 0.65, 0, r.s * 0.7);
+          c.quadraticCurveTo(-r.s * 0.7, r.s * 0.7, -r.s, r.s * 0.45);
+          c.closePath();
+          c.fill();
+          c.stroke();
+          c.fillStyle = 'rgba(255,255,255,0.55)';
+          c.beginPath();
+          c.ellipse(-r.s * 0.3, -r.s * 0.42, r.s * 0.28, r.s * 0.14, -0.5, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        });
+
+        return { layer: off, data, W, H };
+      }
+
+      function drawTerrain(stage, t) {
+        const key = [stage.id, canvas.width, canvas.height, tileSize.toFixed(2), 'v3'].join('|');
+        if (terrainCache.key !== key || !terrainCache.layer) {
+          const built = buildTerrainLayer(stage);
+          terrainCache.key = key;
+          terrainCache.layer = built.layer;
+          terrainCache.data = built.data;
+          terrainCache.W = built.W;
+          terrainCache.H = built.H;
+        }
+        ctx.drawImage(terrainCache.layer, boardOffsetX, boardOffsetY, terrainCache.W, terrainCache.H);
+
+        const T = tileSize;
+        const data = terrainCache.data;
+
+        for (let y = 0; y < stage.rows; y++) {
+          for (let x = 0; x < stage.cols; x++) {
+            const tile = data[y][x];
+            const px = boardOffsetX + x * T;
+            const py = boardOffsetY + y * T;
+
+            if (tile.type === 'water') {
+              ctx.save();
+              ctx.lineCap = 'round';
+              // một vòng gợn sóng nhẹ mỗi ô, loang ra rồi tan
+              const it = tile.items[0];
+              const phase = (t * 0.32 + it.a) % 1;
+              const rx = T * (0.05 + 0.15 * phase);
+              ctx.strokeStyle = `rgba(255,255,255,${(0.75 * (1 - phase)).toFixed(3)})`;
+              ctx.lineWidth = Math.max(1.5, T * 0.026);
+              ctx.beginPath();
+              ctx.ellipse(px + T * (0.3 + it.b * 0.4), py + T * (0.3 + it.c * 0.4), rx, rx * 0.45, 0, 0, Math.PI * 2);
+              ctx.stroke();
+
+              // lá sen + hoa sen (chỉ một số ô)
+              const seed = (x * 7 + y * 13 + x * y * 3) % 3;
+              if (seed === 0) {
+                const lt = tile.items[3];
+                const bob = Math.sin(t * 1.8 + x * 1.3 + y * 0.9) * T * 0.012;
+                const cx = px + T * (0.34 + lt.a * 0.32);
+                const cy = py + T * (0.36 + lt.b * 0.28) + bob;
+                const r = T * 0.14;
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.scale(1, 0.72);
+                ctx.fillStyle = '#6fd18a';
+                ctx.strokeStyle = '#2f9a58';
+                ctx.lineWidth = Math.max(1.2, T * 0.02);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, r, 0.4, Math.PI * 2 - 0.4);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#ffb3d1';
+                ctx.strokeStyle = '#e0709c';
+                ctx.lineWidth = Math.max(1, T * 0.014);
+                for (let i = 0; i < 5; i++) {
+                  ctx.save();
+                  ctx.rotate((i * Math.PI * 2) / 5);
+                  ctx.beginPath();
+                  ctx.ellipse(r * 0.42, 0, r * 0.42, r * 0.24, 0, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.stroke();
+                  ctx.restore();
+                }
+                ctx.fillStyle = '#ffd54a';
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+              ctx.restore();
+            } else if (tile.type === 'forest') {
+              // Bụi trúc chibi: 3 thân mập, có viền, lá tròn to; đung đưa nhẹ
+              const spots = [
+                { fx: 0.28, fy: 0.80, h: 0.46 },
+                { fx: 0.52, fy: 0.88, h: 0.56 },
+                { fx: 0.74, fy: 0.78, h: 0.42 }
+              ];
+              spots.forEach((sp, i) => {
+                const jit = tile.items[i];
+                const bx = px + T * (sp.fx + (jit.a - 0.5) * 0.06);
+                const by = py + T * (sp.fy + (jit.b - 0.5) * 0.04);
+                const h = T * (sp.h + (jit.c - 0.5) * 0.06);
+                const sway = Math.sin(t * 1.6 + x * 0.9 + y * 0.6 + i * 1.4) * T * 0.02;
+                const tx = bx + sway;
+                const ty = by - h;
+                // bóng gốc
+                ctx.fillStyle = 'rgba(70, 120, 60, 0.20)';
+                ctx.beginPath();
+                ctx.ellipse(bx, by + T * 0.01, T * 0.085, T * 0.028, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.lineCap = 'round';
+                // thân: viền đậm bên ngoài, lõi xanh sáng
+                ctx.strokeStyle = '#2f7d3a';
+                ctx.lineWidth = Math.max(4, T * 0.075);
+                ctx.beginPath();
+                ctx.moveTo(bx, by);
+                ctx.quadraticCurveTo(bx + sway * 0.2, by - h * 0.5, tx, ty);
+                ctx.stroke();
+                ctx.strokeStyle = '#7ad66a';
+                ctx.lineWidth = Math.max(2.4, T * 0.044);
+                ctx.beginPath();
+                ctx.moveTo(bx, by);
+                ctx.quadraticCurveTo(bx + sway * 0.2, by - h * 0.5, tx, ty);
+                ctx.stroke();
+                // đốt trúc
+                ctx.strokeStyle = '#3f9a47';
+                ctx.lineWidth = Math.max(1.2, T * 0.016);
+                for (let j = 1; j <= 2; j++) {
+                  const q = j / 3;
+                  const jx = bx + sway * q * q;
+                  const jy = by - h * q;
+                  ctx.beginPath();
+                  ctx.moveTo(jx - T * 0.03, jy);
+                  ctx.lineTo(jx + T * 0.03, jy);
+                  ctx.stroke();
+                }
+                // lá tròn to hai bên ngọn
+                ctx.fillStyle = '#8be07a';
+                ctx.strokeStyle = '#2f7d3a';
+                ctx.lineWidth = Math.max(1.2, T * 0.018);
+                for (let k = -1; k <= 1; k += 2) {
+                  ctx.save();
+                  ctx.translate(tx, ty + T * 0.02);
+                  ctx.rotate(k * 0.75 + sway * 0.05);
+                  ctx.beginPath();
+                  ctx.ellipse(k * T * 0.075, 0, T * 0.095, T * 0.034, 0, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.stroke();
+                  ctx.restore();
+                }
+              });
+            }
+          }
+        }
       }
 
       function drawHighlights(t) {
@@ -2622,7 +3502,6 @@
 
         // Ô di chuyển được: tô liền khối + viền bao quanh cả vùng (không làm tối sân)
         if (state.reachableTiles.length > 0) {
-          const stage = getCurrentStage();
           const reach = new Set(state.reachableTiles.map((tl) => tl.x + ',' + tl.y));
           const has = (x, y) => reach.has(x + ',' + y);
 
@@ -2633,19 +3512,7 @@
             ctx.fillRect(boardOffsetX + tile.x * tileSize, boardOffsetY + tile.y * tileSize, tileSize, tileSize);
           });
 
-          // 2) Đường lưới mảnh bên trong để vẫn đếm được số ô
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          state.reachableTiles.forEach((tile) => {
-            const px = boardOffsetX + tile.x * tileSize;
-            const py = boardOffsetY + tile.y * tileSize;
-            if (has(tile.x + 1, tile.y)) { ctx.moveTo(px + tileSize, py); ctx.lineTo(px + tileSize, py + tileSize); }
-            if (has(tile.x, tile.y + 1)) { ctx.moveTo(px, py + tileSize); ctx.lineTo(px + tileSize, py + tileSize); }
-          });
-          ctx.stroke();
-
-          // 3) Viền ngoài của toàn vùng (chỉ vẽ cạnh giáp ô không đi được)
+          // 2) Viền ngoài của toàn vùng (chỉ vẽ cạnh giáp ô không đi được)
           ctx.beginPath();
           state.reachableTiles.forEach((tile) => {
             const px = boardOffsetX + tile.x * tileSize;
@@ -2927,12 +3794,17 @@
           ctx.fill();
           ctx.stroke();
         } else if (unit.weaponProp === 'fan' || unit.weaponProp === 'feather_fan') {
-          ctx.beginPath();
-          ctx.moveTo(cx + 15 * s, cy + 8 * s);
-          ctx.arc(cx + 18 * s, cy + 2 * s, 9 * s, -Math.PI * 0.8, Math.PI * 0.25);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
+          const isFanThrown = unit.weaponProp === 'fan' && state.effects.some(
+            (ef) => ((ef.type === 'xiaoqiaoLotus' && (ef.life / ef.maxLife) >= 0.26 && (ef.life / ef.maxLife) <= 0.88) || (ef.type === 'xiaoqiaoSkill' && (ef.life / ef.maxLife) >= 0.20 && (ef.life / ef.maxLife) <= 0.66)) && ef.attacker === unit
+          );
+          if (!isFanThrown) {
+            ctx.beginPath();
+            ctx.moveTo(cx + 15 * s, cy + 8 * s);
+            ctx.arc(cx + 18 * s, cy + 2 * s, 9 * s, -Math.PI * 0.8, Math.PI * 0.25);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
         } else if (unit.weaponProp === 'bow') {
           ctx.beginPath();
           ctx.arc(cx + 15 * s, cy + 2 * s, 10 * s, -Math.PI * 0.55, Math.PI * 0.55);
@@ -2985,25 +3857,736 @@
         ctx.restore();
       }
 
+
+      // ---- Helper vẽ cho kỹ năng Liên Hoa Vũ của Tiểu Kiều ----
+      function xqClamp01(v) { return Math.max(0, Math.min(1, v)); }
+      function xqSmooth(v) { const q = xqClamp01(v); return q * q * (3 - 2 * q); }
+      // Đường bao alpha: hiện nhanh, giữ, rồi mờ dần ở cuối.
+      function xqEnvelope(q, fadeStart) { return q < fadeStart ? 1 : 1 - xqClamp01((q - fadeStart) / (1 - fadeStart)); }
+
+      function xqDrawPetal(px, py, len, wid, angle, fill, alpha) {
+        ctx.save();
+        ctx.globalAlpha *= alpha;
+        ctx.translate(px, py);
+        ctx.rotate(angle);
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.moveTo(0, -len * 0.5);
+        ctx.quadraticCurveTo(wid, -len * 0.1, 0, len * 0.5);
+        ctx.quadraticCurveTo(-wid, -len * 0.1, 0, -len * 0.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Sprite dựng sẵn (vẽ gradient + ánh sáng đúng 1 lần) rồi chỉ drawImage mỗi khung hình -> nhẹ hơn nhiều.
+      const xqSpriteCache = {};
+      function xqGetSprite(key, size, painter) {
+        if (xqSpriteCache[key]) return xqSpriteCache[key];
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const g = c.getContext('2d');
+        g.translate(size / 2, size / 2);
+        painter(g, size);
+        xqSpriteCache[key] = c;
+        return c;
+      }
+
+      function xqPaintFan(g, size) {
+        const radius = size * 0.34;
+        g.shadowColor = '#fbbf24';
+        g.shadowBlur = radius * 0.35;
+        const span = Math.PI * 1.18;
+        const startA = -span * 0.5;
+        const grad = g.createRadialGradient(0, 0, radius * 0.12, 0, 0, radius);
+        grad.addColorStop(0, '#fff7ed');
+        grad.addColorStop(0.55, '#fbcfe8');
+        grad.addColorStop(1, '#f43f5e');
+        g.fillStyle = grad;
+        g.strokeStyle = '#fde047';
+        g.lineWidth = Math.max(1.5, radius * 0.08);
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.arc(0, 0, radius, startA, startA + span);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.shadowBlur = 0;
+        g.strokeStyle = '#f59e0b';
+        g.lineWidth = Math.max(1, radius * 0.045);
+        for (let rib = 1; rib < 6; rib++) {
+          const a = startA + (span * rib) / 6;
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(Math.cos(a) * radius * 0.94, Math.sin(a) * radius * 0.94);
+          g.stroke();
+        }
+        g.fillStyle = '#fef08a';
+        g.beginPath();
+        g.arc(0, 0, radius * 0.14, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      function xqPaintLotus(g, size, layers) {
+        const base = size * 0.33; // bán kính cánh ngoài cùng ~ base * 1.05
+        g.shadowColor = '#fbbf24';
+        g.shadowBlur = base * 0.3;
+        for (let layer = 0; layer < layers; layer++) {
+          const sz = base * (1 - layer * 0.30);
+          g.save();
+          g.rotate(layer * Math.PI / 8 * (layer % 2 ? 1 : -1));
+          for (let petal = 0; petal < 8; petal++) {
+            g.save();
+            g.rotate((petal * Math.PI) / 4);
+            const grad = g.createLinearGradient(0, -sz * 0.15, 0, -sz * 1.05);
+            grad.addColorStop(0, '#fffbeb');
+            grad.addColorStop(0.48, layer % 2 ? '#fbcfe8' : '#f9a8d4');
+            grad.addColorStop(1, layer % 2 ? '#fb7185' : '#e11d48');
+            g.fillStyle = grad;
+            g.strokeStyle = '#fef08a';
+            g.lineWidth = Math.max(1, sz * 0.05);
+            g.beginPath();
+            g.ellipse(0, -sz * 0.53, sz * 0.25, sz * 0.57, 0, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+            g.restore();
+          }
+          g.restore();
+        }
+        g.shadowBlur = 0;
+        g.fillStyle = '#fbbf24';
+        g.beginPath();
+        g.arc(0, 0, base * 0.22, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#fffbeb';
+        g.beginPath();
+        g.arc(0, 0, base * 0.1, 0, Math.PI * 2);
+        g.fill();
+      }
+
+      // Quạt hoa xòe xoay tròn (bản kỹ năng: viền vàng kim, ánh vàng rực).
+      function xqDrawFan(cx, cy, radius, rotation, alpha) {
+        const SIZE = 256;
+        const spr = xqGetSprite('fan', SIZE, xqPaintFan);
+        const k = radius / (SIZE * 0.34);
+        ctx.save();
+        ctx.globalAlpha *= alpha;
+        ctx.translate(cx, cy);
+        ctx.rotate(rotation);
+        ctx.drawImage(spr, -SIZE / 2 * k, -SIZE / 2 * k, SIZE * k, SIZE * k);
+        ctx.restore();
+      }
+
+      // Đóa liên hoa nhiều tầng. layers = 2 hoặc 3 (tầng trong nhỏ hơn, xoay lệch nửa cánh).
+      function xqDrawLotus(cx, cy, size, rotation, opacity, layers, squashY) {
+        const SIZE = 320;
+        const lay = layers >= 3 ? 3 : 2;
+        const spr = xqGetSprite('lotus' + lay, SIZE, (g, sz) => xqPaintLotus(g, sz, lay));
+        const k = size / (SIZE * 0.33);
+        ctx.save();
+        ctx.globalAlpha *= opacity;
+        ctx.translate(cx, cy);
+        if (squashY && squashY !== 1) ctx.scale(1, squashY);
+        ctx.rotate(rotation);
+        ctx.drawImage(spr, -SIZE / 2 * k, -SIZE / 2 * k, SIZE * k, SIZE * k);
+        ctx.restore();
+      }
+
+      // Vòng pháp trận dưới chân: hai vành elip + các cánh hoa tỏa quanh (không dùng shadowBlur).
+      function xqDrawGroundMandala(cx, cy, radius, rotation, alpha, petalCount) {
+        ctx.save();
+        ctx.globalAlpha *= alpha;
+        ctx.translate(cx, cy);
+        ctx.scale(1, 0.5);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = Math.max(1.5, radius * 0.06);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#fda4af';
+        ctx.lineWidth = Math.max(1, radius * 0.04);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let k = 0; k < petalCount; k++) {
+          const a = rotation + (k * Math.PI * 2) / petalCount;
+          xqDrawPetal(Math.cos(a) * radius * 0.86, Math.sin(a) * radius * 0.86,
+            radius * 0.34, radius * 0.17, a + Math.PI / 2, k % 2 ? '#f9a8d4' : '#fff1f2', 0.9);
+        }
+        ctx.restore();
+      }
+
+
+      // ---- Helper vẽ cho kỹ năng Bát Quái Trận của Gia Cát Lượng ----
+      // Phù hiệu Bát Quái (8 quẻ + Thái Cực) dựng sẵn 1 lần thành sprite.
+      function xqPaintBagua(g, size) {
+        const R = size * 0.45;
+        g.shadowColor = '#60a5fa';
+        g.shadowBlur = R * 0.12;
+        g.strokeStyle = '#bfdbfe';
+        g.lineWidth = R * 0.04;
+        g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+        g.strokeStyle = '#fde68a';
+        g.lineWidth = R * 0.025;
+        g.beginPath(); g.arc(0, 0, R * 0.80, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.arc(0, 0, R * 0.50, 0, Math.PI * 2); g.stroke();
+        g.shadowBlur = 0;
+        g.fillStyle = '#fde68a';
+        for (let i = 0; i < 8; i++) {
+          g.save();
+          g.rotate(i * Math.PI / 4 - Math.PI / 2);
+          for (let j = 0; j < 3; j++) {
+            const x = R * (0.585 + j * 0.075);
+            const thick = R * 0.04;
+            const span = R * 0.26;
+            if ((i >> j) & 1) {
+              g.fillRect(x - thick / 2, -span / 2, thick, span);
+            } else {
+              g.fillRect(x - thick / 2, -span / 2, thick, span * 0.38);
+              g.fillRect(x - thick / 2, span * 0.12, thick, span * 0.38);
+            }
+          }
+          g.restore();
+        }
+        // Thái Cực ở tâm
+        const r = R * 0.42;
+        g.fillStyle = '#fef3c7';
+        g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#1e3a8a';
+        g.beginPath(); g.arc(0, 0, r, -Math.PI / 2, Math.PI / 2); g.fill();
+        g.fillStyle = '#1e3a8a';
+        g.beginPath(); g.arc(0, -r / 2, r / 2, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#fef3c7';
+        g.beginPath(); g.arc(0, r / 2, r / 2, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(0, -r / 2, r * 0.13, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#1e3a8a';
+        g.beginPath(); g.arc(0, r / 2, r * 0.13, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#fde68a';
+        g.lineWidth = R * 0.02;
+        g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke();
+      }
+
+      function xqDrawBagua(cx, cy, radius, rotation, alpha, squashY) {
+        const SIZE = 320;
+        const spr = xqGetSprite('bagua', SIZE, xqPaintBagua);
+        const k = radius / (SIZE * 0.45);
+        ctx.save();
+        ctx.globalAlpha *= alpha;
+        ctx.translate(cx, cy);
+        if (squashY && squashY !== 1) ctx.scale(1, squashY);
+        ctx.rotate(rotation);
+        ctx.drawImage(spr, -SIZE / 2 * k, -SIZE / 2 * k, SIZE * k, SIZE * k);
+        ctx.restore();
+      }
+
+      // Tia sét gấp khúc (ngẫu nhiên theo hạt giống, đổi theo thời gian để nhấp nháy).
+      function xqBoltPoints(xa, ya, xb, yb, seed, segs, amp) {
+        let sd = (seed * 9301 + 49297) % 233280;
+        const rnd = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+        const dx = xb - xa, dy = yb - ya;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / len, ny = dx / len;
+        const pts = [[xa, ya]];
+        for (let i = 1; i < segs; i++) {
+          const t = i / segs;
+          const off = (rnd() - 0.5) * amp * (1 - Math.abs(t - 0.5) * 0.5);
+          pts.push([xa + dx * t + nx * off, ya + dy * t + ny * off]);
+        }
+        pts.push([xb, yb]);
+        return pts;
+      }
+      function xqStrokeBolt(pts, wGlow, wCore, alpha) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        const baseA = ctx.globalAlpha;
+        ctx.globalAlpha = baseA * alpha * 0.5;
+        ctx.strokeStyle = '#60a5fa';
+        ctx.lineWidth = wGlow;
+        ctx.stroke();
+        ctx.globalAlpha = baseA * alpha;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = wCore;
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Khối năng lượng sấm sét: không có vỏ cầu, chỉ là quầng năng lượng cuộn xoáy với rìa chập chờn,
+      // lõi trắng nóng, các dải năng lượng xoắn ốc và tia điện. Vẽ cộng sáng (additive) nên rực và mềm.
+      // charge (0..1): các tia năng lượng bị hút vào tâm khi đang tụ lực.
+      function xqBlobPath(cx, cy, r, t, phase, amp) {
+        const n = 12;
+        const pts = [];
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + phase;
+          const rr = r * (1 + amp * Math.sin(t * 6 + i * 2.3 + phase * 3) + amp * 0.5 * Math.sin(t * 9.5 + i * 1.1));
+          pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+        }
+        ctx.beginPath();
+        ctx.moveTo((pts[n - 1][0] + pts[0][0]) / 2, (pts[n - 1][1] + pts[0][1]) / 2);
+        for (let i = 0; i < n; i++) {
+          const nx = pts[(i + 1) % n];
+          ctx.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + nx[0]) / 2, (pts[i][1] + nx[1]) / 2);
+        }
+        ctx.closePath();
+      }
+
+      function xqDrawThunderOrb(cx, cy, r, alpha, big, charge) {
+        const t = state.animTime;
+        ctx.save();
+        ctx.globalAlpha *= alpha;
+
+        // Quầng sáng ngoài
+        const halo = ctx.createRadialGradient(cx, cy, r * 0.3, cx, cy, r * 2.7);
+        halo.addColorStop(0, 'rgba(37, 99, 235, 0.55)');
+        halo.addColorStop(0.45, 'rgba(37, 99, 235, 0.18)');
+        halo.addColorStop(1, 'rgba(37, 99, 235, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 2.7, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Khối năng lượng chính: hai lớp rìa gợn sóng quay ngược chiều nhau
+        const m1 = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 1.3);
+        m1.addColorStop(0, 'rgba(224, 242, 254, 1)');
+        m1.addColorStop(0.4, 'rgba(56, 189, 248, 0.92)');
+        m1.addColorStop(0.78, 'rgba(37, 99, 235, 0.72)');
+        m1.addColorStop(1, 'rgba(29, 78, 216, 0)');
+        ctx.fillStyle = m1;
+        xqBlobPath(cx, cy, r * 1.1, t, t * 0.8, 0.14);
+        ctx.fill();
+        const m2 = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * 0.95);
+        m2.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        m2.addColorStop(0.5, 'rgba(125, 211, 252, 0.8)');
+        m2.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = m2;
+        xqBlobPath(cx, cy, r * 0.8, t * 1.3, -t * 1.1, 0.18);
+        ctx.fill();
+
+        // Các dải năng lượng xoắn ốc cuộn từ lõi ra ngoài
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        const wisps = big ? 6 : 5;
+        for (let k = 0; k < wisps; k++) {
+          const base = t * 2.4 + k * (Math.PI * 2 / wisps);
+          ctx.beginPath();
+          for (let i = 0; i <= 11; i++) {
+            const ang = base + i * 0.3;
+            const rad = r * (0.25 + i * 0.13);
+            const x = cx + Math.cos(ang) * rad, y = cy + Math.sin(ang) * rad;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = 'rgba(37, 99, 235, 0.6)';
+          ctx.lineWidth = Math.max(2, r * 0.17);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(224, 242, 254, 0.9)';
+          ctx.lineWidth = Math.max(1.2, r * 0.05);
+          ctx.stroke();
+        }
+
+        // Lõi trắng nóng nhấp nháy
+        const coreR = r * (0.42 + 0.05 * Math.sin(t * 20));
+        const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR);
+        core.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        core.addColorStop(0.6, 'rgba(240, 249, 255, 0.85)');
+        core.addColorStop(1, 'rgba(186, 230, 253, 0)');
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tia điện phóng ra từ lõi
+        const seed = Math.floor(t * 18);
+        const bolts = big ? 7 : 5;
+        for (let k = 0; k < bolts; k++) {
+          const a = (k / bolts) * Math.PI * 2 + seed * 1.3;
+          const len = r * (1.7 + ((k * 7 + seed) % 5) * 0.12);
+          const pts = xqBoltPoints(cx, cy, cx + Math.cos(a) * len, cy + Math.sin(a) * len, seed * 3 + k, 5, r * 0.42);
+          xqStrokeBolt(pts, r * 0.11, r * 0.04, 0.95);
+        }
+
+        // Hạt năng lượng trôi quanh; khi tụ lực thì bị hút vào tâm
+        for (let k = 0; k < 14; k++) {
+          const cyc = (t * 0.9 + k * 0.37) % 1;
+          const a = k * 2.4 + t * 0.8;
+          const dist = charge > 0 ? r * (2.7 - 1.9 * cyc) : r * (0.9 + cyc * 1.4);
+          const fade = Math.sin(cyc * Math.PI) * (charge > 0 ? Math.max(0.5, charge) : 0.8);
+          ctx.globalAlpha = alpha * fade;
+          ctx.fillStyle = k % 3 === 0 ? '#fef9c3' : '#e0f2fe';
+          ctx.beginPath();
+          ctx.arc(cx + Math.cos(a) * dist, cy + Math.sin(a) * dist * 0.9, Math.max(1.5, r * 0.055), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       function drawEffectsAndFloatingTexts() {
         // Hiệu ứng đòn đánh / vòng thăng chức
         for (let i = state.effects.length - 1; i >= 0; i--) {
           const ef = state.effects[i];
-          ef.life += 0.016;
+          ef.life += frameDt;
           const p = Math.min(1, ef.life / ef.maxLife);
-          let alpha = 1 - p;
-          if (ef.type === 'xiaoqiaoLotus' && p >= 0.70 && !ef.impactTriggered) {
-            // Sát thương chỉ được xử lý khi đóa sen chạm đất trên mục tiêu.
+          if (((ef.type === 'xiaoqiaoLotus' && p >= 0.68) || (ef.type === 'xiaoqiaoSkill' && p >= 0.60)) && !ef.impactTriggered) {
+            // Sát thương chỉ được xử lý khi quạt hoa chạm mục tiêu.
             ef.impactTriggered = true;
             if (typeof ef.onImpact === 'function') ef.onImpact();
           }
 
           ctx.save();
-          if (ef.type === 'zhaoYunSpearCombo') {
+          if (ef.type === 'zhugeSkill') {
+            // BÁT QUÁI TRẬN: bay cao khai trận (chỉ ở phe ta) -> quả cầu sấm sét trên đầu địch -> sét giáng -> tăng Công đồng minh
+            const T = tileSize;
+            const x1 = boardOffsetX + (ef.x1 + 0.5) * T;
+            const y1 = boardOffsetY + (ef.y1 + 0.52) * T;
+            const x2 = boardOffsetX + (ef.x2 + 0.5) * T;
+            const y2 = boardOffsetY + (ef.y2 + 0.52) * T;
+            const danceEnd = 0.26, impactAt = 0.62;
+            const promoted = Boolean(ef.promoted);
+            const stg = getCurrentStage();
+            const seedBase = Math.floor(state.animTime * 20);
+            const LIFT = 0.62; // độ cao bay (đơn vị ô)
+            const orbY = y2 - T * 1.05;
+            const sigilY = Math.max(boardOffsetY + T * 0.5, y1 - T * (LIFT + 0.55)); // điểm xuất phát luồng điện: phía trên đầu Gia Cát Lượng
+
+            // Gia Cát Lượng bay cao khi thi triển, hạ xuống sau khi sét đánh
+            const up = xqSmooth(Math.min(1, p / 0.16));
+            const down = xqSmooth((p - impactAt - 0.04) / 0.16);
+            const liftNow = LIFT * up * (1 - down);
+            if (ef.attacker) ef.attacker.visualLift = liftNow;
+
+            // Vùng tăng Công (bán kính 2 quanh Gia Cát Lượng) hiện mờ trên nền
+            if (p < impactAt + 0.2) {
+              const aq = xqSmooth(p / 0.2) * (1 - xqClamp01((p - impactAt) / 0.2));
+              ctx.save();
+              ctx.globalAlpha = aq * 0.5;
+              ctx.fillStyle = 'rgba(147, 197, 253, 0.26)';
+              ctx.strokeStyle = '#fde68a';
+              ctx.lineWidth = Math.max(1.5, T * 0.028);
+              ctx.setLineDash([T * 0.12, T * 0.08]);
+              for (let ox = -2; ox <= 2; ox++) {
+                for (let oy = -2; oy <= 2; oy++) {
+                  if (Math.abs(ox) + Math.abs(oy) > 2) continue;
+                  const tx = ef.x1 + ox, ty = ef.y1 + oy;
+                  if (tx < 0 || ty < 0 || tx >= stg.cols || ty >= stg.rows) continue;
+                  roundRect(ctx, boardOffsetX + tx * T + T * 0.06, boardOffsetY + ty * T + T * 0.08, T * 0.88, T * 0.88, T * 0.14);
+                  ctx.fill();
+                  ctx.stroke();
+                }
+              }
+              ctx.setLineDash([]);
+              ctx.restore();
+            }
+
+            // Trận đồ Bát Quái nằm thấp dưới chân (nhỏ gọn, không che người đang bay)
+            if (p < impactAt + 0.1) {
+              const gq = xqSmooth(Math.min(1, p / danceEnd));
+              const fade = 1 - xqClamp01((p - impactAt) / 0.1);
+              xqDrawBagua(x1, y1 + T * 0.5, T * (0.2 + gq * 0.8), p * Math.PI * 5, gq * 0.95 * fade, 0.4);
+            }
+
+            // Gió xoáy quanh người + phù hiệu trên đầu (cao hơn vì ông đã bay lên)
+            if (p < impactAt) {
+              const bodyY = y1 - T * liftNow;
+              if (p < danceEnd) {
+                const q = p / danceEnd;
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = '#dbeafe';
+                ctx.lineWidth = Math.max(1.5, T * 0.03);
+                for (let k = 0; k < 7; k++) {
+                  const phase = (q * 1.3 + k / 7) % 1;
+                  const a = q * Math.PI * 4 + (k * Math.PI * 2) / 7;
+                  const rr = T * (0.42 - phase * 0.12);
+                  ctx.globalAlpha = Math.sin(phase * Math.PI) * 0.75;
+                  ctx.beginPath();
+                  ctx.arc(x1 + Math.cos(a) * rr, bodyY + T * 0.24 - phase * T * 1.0, T * 0.07, a, a + 2.2);
+                  ctx.stroke();
+                }
+                ctx.restore();
+              }
+            }
+
+            if (p >= danceEnd * 0.6 && p < impactAt) {
+              // Giai đoạn 2: luồng điện từ trên cao dồn về, quả cầu sấm sét tụ lại trên đầu địch
+              const q = (p - danceEnd * 0.6) / (impactAt - danceEnd * 0.6);
+              const oq = xqSmooth(Math.min(1, q * 1.25));
+              for (let k = 0; k < 6; k++) {
+                const tq = xqClamp01(q * 1.8 - (k / 6) * 0.5);
+                if (tq <= 0 || tq >= 1) continue;
+                const te = xqSmooth(tq);
+                ctx.save();
+                ctx.globalAlpha = Math.sin(tq * Math.PI) * 0.9;
+                ctx.fillStyle = k % 2 ? '#e0f2fe' : '#93c5fd';
+                ctx.beginPath();
+                ctx.arc(x1 + (x2 - x1) * te, sigilY + (orbY - sigilY) * te + Math.sin(state.animTime * 11 + k) * T * 0.06,
+                  Math.max(2, T * 0.045), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+              const pulse = 1 + Math.sin(state.animTime * 16) * 0.06;
+              xqDrawThunderOrb(x2, orbY, T * (0.04 + oq * 0.20) * (promoted ? 1.2 : 1) * pulse, oq, promoted, 1 - oq * 0.7);
+            } else if (p >= impactAt) {
+              // Giai đoạn 3: sét từ quả cầu giật thẳng xuống mục tiêu
+              const q = Math.min(1, (p - impactAt) / (1 - impactAt));
+              if (!ef.impactTriggered) {
+                ef.impactTriggered = true;
+                if (typeof ef.onImpact === 'function') ef.onImpact();
+                state.screenShake = Math.max(state.screenShake, promoted ? 0.34 : 0.26);
+              }
+              const orbA = 1 - xqClamp01(q * 1.25);
+              if (orbA > 0) xqDrawThunderOrb(x2, orbY, T * 0.24 * (promoted ? 1.2 : 1) * (1 - q * 0.5), orbA, promoted, 0);
+
+              if (q < 0.75) {
+                const bolts = promoted ? 3 : 1;
+                for (let b = 0; b < bolts; b++) {
+                  const off = (b - (bolts - 1) / 2) * T * 0.34;
+                  const mainBolt = b === (bolts - 1) / 2;
+                  const pts = xqBoltPoints(x2 + off * 0.5, orbY, x2 + off, y2 + T * 0.1, seedBase * 3 + b, 9, T * 0.34);
+                  const flick = (Math.floor(state.animTime * 30) % 2 === 0) ? 1 : 0.7;
+                  xqStrokeBolt(pts, T * (mainBolt ? 0.24 : 0.14), T * (mainBolt ? 0.09 : 0.05), (1 - q / 0.75) * flick);
+                }
+              }
+
+              // Chớp sáng + tia lửa điện tại điểm trúng
+              const fq = xqClamp01(q / 0.5);
+              if (fq < 1) {
+                const gr = T * (0.4 + fq * (promoted ? 1.3 : 0.95));
+                ctx.save();
+                ctx.globalAlpha = Math.pow(1 - fq, 1.4) * 0.95;
+                const glow = ctx.createRadialGradient(x2, y2, 1, x2, y2, gr);
+                glow.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+                glow.addColorStop(0.4, 'rgba(147, 197, 253, 0.7)');
+                glow.addColorStop(1, 'rgba(59, 130, 246, 0)');
+                ctx.fillStyle = glow;
+                ctx.beginPath();
+                ctx.arc(x2, y2, gr, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+              const env = xqEnvelope(q, 0.5);
+              ctx.save();
+              ctx.fillStyle = '#fef08a';
+              for (let k = 0; k < 10; k++) {
+                const a = (k * Math.PI * 2) / 10 + 0.4;
+                const d = T * (0.15 + q * 0.75) * (0.8 + (k % 3) * 0.15);
+                ctx.globalAlpha = env;
+                ctx.beginPath();
+                ctx.arc(x2 + Math.cos(a) * d, y2 + Math.sin(a) * d * 0.7 - q * T * 0.2, Math.max(1.5, T * 0.028), 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.restore();
+            }
+          } else if (ef.type === 'zhugeBuff') {
+            // Luồng khí Bát Quái bay tới đồng minh -> vòng trận nhỏ + mũi tên tăng Công bay lên
+            const T = tileSize;
+            const delay = ef.delay || 0;
+            const lp = (ef.life - delay) / Math.max(0.01, ef.maxLife - delay);
+            if (lp > 0) {
+              const x1 = boardOffsetX + (ef.x1 + 0.5) * T;
+              const y1 = boardOffsetY + (ef.y1 + 0.5) * T;
+              const x2 = boardOffsetX + (ef.x2 + 0.5) * T;
+              const y2 = boardOffsetY + (ef.y2 + 0.5) * T;
+              const promoted = Boolean(ef.promoted);
+              const sameTile = ef.x1 === ef.x2 && ef.y1 === ef.y2;
+              if (!sameTile && lp < 0.5) {
+                const q = lp / 0.45;
+                for (let k = 0; k < 6; k++) {
+                  const tq = xqClamp01(q * 1.3 - (k / 6) * 0.4);
+                  if (tq <= 0 || tq >= 1) continue;
+                  const te = xqSmooth(tq);
+                  ctx.save();
+                  ctx.globalAlpha = Math.sin(tq * Math.PI) * 0.95;
+                  ctx.fillStyle = k % 2 ? '#fef08a' : '#bfdbfe';
+                  ctx.beginPath();
+                  ctx.arc(x1 + (x2 - x1) * te, y1 + (y2 - y1) * te - Math.sin(tq * Math.PI) * T * 0.4 + Math.sin(state.animTime * 10 + k) * T * 0.05,
+                    Math.max(2, T * 0.05), 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.restore();
+                }
+              }
+              if (lp >= 0.3) {
+                const q = (lp - 0.3) / 0.7;
+                const env = xqEnvelope(q, 0.55);
+                xqDrawBagua(x2, y2 + T * 0.28, T * (0.2 + xqSmooth(Math.min(1, q * 1.6)) * 0.34), q * 3, env * 0.9, 0.5);
+                const chev = promoted ? 4 : 3;
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = Math.max(2, T * 0.05);
+                for (let k = 0; k < chev; k++) {
+                  const phase = (q * 1.2 + k / chev) % 1;
+                  const cy2 = y2 + T * 0.2 - phase * T * 0.95;
+                  const sz = T * (promoted ? 0.17 : 0.14);
+                  ctx.globalAlpha = Math.sin(phase * Math.PI) * env;
+                  ctx.beginPath();
+                  ctx.moveTo(x2 - sz, cy2 + sz * 0.5);
+                  ctx.lineTo(x2, cy2 - sz * 0.5);
+                  ctx.lineTo(x2 + sz, cy2 + sz * 0.5);
+                  ctx.stroke();
+                }
+                ctx.restore();
+              }
+            }
+          } else if (ef.type === 'zhugeBagua') {
             const x1 = boardOffsetX + (ef.x1 + 0.5) * tileSize;
-            const y1 = boardOffsetY + (ef.y1 + 0.52) * tileSize;
+            const y1 = boardOffsetY + (ef.y1 + 0.5) * tileSize - tileSize * 0.12;
             const x2 = boardOffsetX + (ef.x2 + 0.5) * tileSize;
-            const y2 = boardOffsetY + (ef.y2 + 0.52) * tileSize;
+            const y2 = boardOffsetY + (ef.y2 + 0.5) * tileSize - tileSize * 0.04;
+            const dx = x2 - x1, dy = y2 - y1;
+            const distance = Math.max(1, Math.hypot(dx, dy));
+            const skillBoost = ef.isSkill ? 1.28 : 1;
+            const smooth = (v) => {
+              const q = Math.max(0, Math.min(1, v));
+              return q * q * (3 - 2 * q);
+            };
+
+            // 1) Gia Cát Lượng phất quạt: ba cung gió bung ra trước mặt.
+            if (p < 0.34) {
+              const q = p / 0.34;
+              const fanAlpha = Math.sin(Math.PI * q) * 0.95;
+              ctx.save();
+              ctx.translate(x1, y1);
+              ctx.rotate(Math.atan2(dy, dx));
+              ctx.globalAlpha = fanAlpha;
+              ctx.lineCap = 'round';
+              for (let k = 0; k < 3; k++) {
+                const spread = (k - 1) * 0.24;
+                ctx.strokeStyle = k === 1 ? '#eff6ff' : '#93c5fd';
+                ctx.lineWidth = Math.max(2, tileSize * (0.055 - Math.abs(k - 1) * 0.008));
+                ctx.shadowColor = '#60a5fa';
+                ctx.shadowBlur = tileSize * 0.22;
+                ctx.beginPath();
+                ctx.arc(tileSize * 0.12, tileSize * spread, tileSize * (0.36 + q * 0.26),
+                  -0.72 + spread, 0.72 + spread);
+                ctx.stroke();
+              }
+              // Tia gió kéo dài từ nan quạt.
+              ctx.strokeStyle = '#dbeafe';
+              ctx.lineWidth = Math.max(2, tileSize * 0.035);
+              ctx.beginPath();
+              ctx.moveTo(tileSize * 0.12, 0);
+              ctx.lineTo(tileSize * (0.62 + q * 0.18), 0);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Hàm vẽ phù hiệu Bát Quái với tám vạch âm dương.
+            const drawBagua = (cx, cy, radius, rotation, opacity) => {
+              ctx.save();
+              ctx.translate(cx, cy);
+              ctx.rotate(rotation);
+              ctx.globalAlpha *= opacity;
+              ctx.shadowColor = '#60a5fa';
+              ctx.shadowBlur = tileSize * 0.24;
+              ctx.strokeStyle = '#bfdbfe';
+              ctx.lineWidth = Math.max(2, tileSize * 0.035);
+              ctx.beginPath();
+              ctx.arc(0, 0, radius, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.strokeStyle = '#fef3c7';
+              ctx.lineWidth = Math.max(1.5, tileSize * 0.022);
+              ctx.beginPath();
+              ctx.arc(0, 0, radius * 0.76, 0, Math.PI * 2);
+              ctx.stroke();
+              for (let i = 0; i < 8; i++) {
+                ctx.save();
+                ctx.rotate(i * Math.PI / 4);
+                ctx.fillStyle = i % 2 ? '#93c5fd' : '#fef08a';
+                for (let j = 0; j < 3; j++) {
+                  const yy = -radius * 0.52 + j * radius * 0.16;
+                  ctx.fillRect(-radius * 0.15, yy - radius * 0.035, radius * 0.30, radius * 0.07);
+                  if ((i + j) % 2 === 0) {
+                    ctx.clearRect(-radius * 0.025, yy - radius * 0.045, radius * 0.05, radius * 0.09);
+                  }
+                }
+                ctx.restore();
+              }
+              ctx.fillStyle = '#fef3c7';
+              ctx.beginPath();
+              ctx.arc(0, 0, radius * 0.13, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            };
+
+            // 2) Trận đồ xoay quanh Gia Cát Lượng, sau đó lao theo luồng gió.
+            if (p >= 0.22 && p < 0.84) {
+              const q = smooth((p - 0.22) / 0.62);
+              const travel = p < 0.48 ? 0 : smooth((p - 0.48) / 0.36);
+              const cx = x1 + dx * travel;
+              const cy = y1 + dy * travel - Math.sin(q * Math.PI) * tileSize * 0.38;
+              const radius = tileSize * (0.20 + Math.sin(Math.PI * q) * 0.20) * skillBoost;
+              drawBagua(cx, cy, radius, state.animTime * 5.5, 0.95 * (1 - Math.max(0, q - 0.86) * 5));
+              // Bốn luồng khí xanh-vàng quấn quanh trận đồ.
+              for (let k = 0; k < 4; k++) {
+                const a = state.animTime * 7 + k * Math.PI / 2;
+                ctx.globalAlpha = 0.72;
+                ctx.fillStyle = k % 2 ? '#fef08a' : '#93c5fd';
+                ctx.beginPath();
+                ctx.arc(cx + Math.cos(a) * radius * 1.22,
+                        cy + Math.sin(a) * radius * 1.22,
+                        Math.max(2, tileSize * 0.035), 0, Math.PI * 2);
+                ctx.fill();
+              }
+              // Vệt gió dẫn trận pháp tới địch.
+              ctx.globalAlpha = 0.38;
+              ctx.strokeStyle = '#bfdbfe';
+              ctx.lineWidth = Math.max(2, tileSize * 0.07);
+              ctx.setLineDash([tileSize * 0.12, tileSize * 0.10]);
+              ctx.beginPath();
+              ctx.moveTo(x1, y1);
+              ctx.lineTo(cx, cy);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+
+            // 3) Bát Quái bùng nổ tại mục tiêu, kèm tia sét và vòng chấn động.
+            if (p >= 0.78) {
+              const q = Math.min(1, (p - 0.78) / 0.22);
+              const burst = 1 - q;
+              const radius = tileSize * (0.18 + q * 0.72) * skillBoost;
+              ctx.globalAlpha = burst;
+              const glow = ctx.createRadialGradient(x2, y2, 1, x2, y2, radius);
+              glow.addColorStop(0, 'rgba(255,255,255,0.95)');
+              glow.addColorStop(0.42, 'rgba(96,165,250,0.62)');
+              glow.addColorStop(1, 'rgba(59,130,246,0)');
+              ctx.fillStyle = glow;
+              ctx.beginPath();
+              ctx.arc(x2, y2, radius, 0, Math.PI * 2);
+              ctx.fill();
+              drawBagua(x2, y2, tileSize * (0.24 + q * 0.48), -state.animTime * 4, burst);
+              for (let k = 0; k < 8; k++) {
+                const a = k * Math.PI / 4 + state.animTime * 2;
+                const r1 = radius * 0.35, r2 = radius * (0.82 + 0.12 * Math.sin(state.animTime * 15 + k));
+                ctx.strokeStyle = k % 2 ? '#fef08a' : '#dbeafe';
+                ctx.lineWidth = Math.max(2, tileSize * 0.035);
+                ctx.beginPath();
+                ctx.moveTo(x2 + Math.cos(a) * r1, y2 + Math.sin(a) * r1);
+                ctx.lineTo(x2 + Math.cos(a + 0.12) * r2, y2 + Math.sin(a + 0.12) * r2);
+                ctx.stroke();
+              }
+              ctx.globalAlpha = burst * 0.9;
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = Math.max(2, tileSize * 0.045);
+              ctx.beginPath();
+              ctx.arc(x2, y2, radius * 0.72, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            if (p >= 0.82 && !ef.impactTriggered) {
+              ef.impactTriggered = true;
+              if (typeof ef.onImpact === 'function') ef.onImpact();
+              state.screenShake = Math.max(state.screenShake, ef.isSkill ? 0.22 : 0.14);
+            }
+          } else if (ef.type === 'zhaoYunSpearCombo') {
+            // Bạch Long Thương: lấy đà -> lao tới (ảnh ảo) -> liên hoàn đâm -> xoay thương tụ lực -> xuyên tâm -> lùi về
+            const T = tileSize;
+            const x1 = boardOffsetX + (ef.x1 + 0.5) * T;
+            const y1 = boardOffsetY + (ef.y1 + 0.52) * T;
+            const x2 = boardOffsetX + (ef.x2 + 0.5) * T;
+            const y2 = boardOffsetY + (ef.y2 + 0.52) * T;
             const dx = x2 - x1;
             const dy = y2 - y1;
             const len = Math.max(1, Math.hypot(dx, dy));
@@ -3011,107 +4594,445 @@
             const uy = dy / len;
             const px = -uy;
             const py = ux;
-            // Năm nhịp đâm nhanh dần, mỗi nhịp có vệt thương xanh bạc.
-            const thrusts = [
-              { start: 0.10, end: 0.27, reach: 0.58 },
-              { start: 0.27, end: 0.43, reach: 0.68 },
-              { start: 0.43, end: 0.58, reach: 0.76 },
-              { start: 0.58, end: 0.72, reach: 0.84 },
-              { start: 0.72, end: 0.91, reach: 0.96 }
-            ];
-            thrusts.forEach((thrust, index) => {
-              if (p < thrust.start || p > thrust.end) return;
-              const q = (p - thrust.start) / (thrust.end - thrust.start);
-              const pulse = Math.sin(Math.PI * q);
-              const reach = thrust.reach * (0.78 + 0.22 * Math.sin(q * Math.PI));
-              const startX = x1 + ux * tileSize * 0.12;
-              const startY = y1 + uy * tileSize * 0.12;
-              const tipX = x1 + dx * reach;
-              const tipY = y1 + dy * reach;
-              const width = tileSize * (index === 4 ? 0.105 : 0.072);
-              ctx.save();
-              ctx.globalAlpha = 0.28 + pulse * 0.72;
-              ctx.lineCap = 'round';
-              ctx.shadowColor = '#38bdf8';
-              ctx.shadowBlur = tileSize * (0.16 + pulse * 0.12);
-              ctx.strokeStyle = '#e0f2fe';
-              ctx.lineWidth = width;
-              ctx.beginPath();
-              ctx.moveTo(startX, startY);
-              ctx.lineTo(tipX, tipY);
-              ctx.stroke();
-              ctx.shadowBlur = tileSize * 0.12;
-              ctx.strokeStyle = '#38bdf8';
-              ctx.lineWidth = Math.max(2, width * 0.34);
-              ctx.beginPath();
-              ctx.moveTo(startX, startY);
-              ctx.lineTo(tipX, tipY);
-              ctx.stroke();
-              // Hai vệt phụ tạo cảm giác mũi thương liên tiếp chồng hình.
-              if (index >= 2) {
-                ctx.globalAlpha *= 0.42;
-                ctx.strokeStyle = '#7dd3fc';
-                ctx.lineWidth = Math.max(1.5, width * 0.28);
-                ctx.beginPath();
-                ctx.moveTo(startX + px * tileSize * 0.10, startY + py * tileSize * 0.10);
-                ctx.lineTo(tipX + px * tileSize * 0.10, tipY + py * tileSize * 0.10);
-                ctx.moveTo(startX - px * tileSize * 0.10, startY - py * tileSize * 0.10);
-                ctx.lineTo(tipX - px * tileSize * 0.10, tipY - py * tileSize * 0.10);
-                ctx.stroke();
+            const isSkillCast = Boolean(ef.isSkill);
+            const target = ef.target;
+
+            const clamp01 = (v) => Math.max(0, Math.min(1, v));
+            const easeOut = (v) => 1 - Math.pow(1 - clamp01(v), 3);
+            const easeInOut = (v) => { const q = clamp01(v); return q * q * (3 - 2 * q); };
+            const easeIn = (v) => { const q = clamp01(v); return q * q; };
+
+            // Mốc thời gian
+            const T_WIND = 0.12;   // lấy đà
+            const T_DASH = 0.22;   // lao tới
+            const T_FLURRY = isSkillCast ? 0.66 : 0.60; // hết liên hoàn đâm
+            const T_SPIN = T_FLURRY + 0.12;             // hết xoay thương tụ lực
+            const T_FINAL = T_SPIN + 0.10;              // hết nhát xuyên tâm
+            const IMPACT_AT = T_SPIN + 0.035;
+
+            const meleeGap = T * 0.46;
+            const meleeX = x2 - ux * meleeGap;
+            const meleeY = y2 - uy * meleeGap;
+            const throughX = x2 - ux * T * 0.16;
+            const throughY = y2 - uy * T * 0.16;
+            const jabs = isSkillCast ? 7 : 5;
+
+            // ---------- Vị trí Triệu Vân theo từng giai đoạn ----------
+            let curX = x1;
+            let curY = y1;
+            let lift = 0;
+            let stance = 'idle';   // idle | wind | dash | jab | spin | final | return
+            let jabIndex = -1;
+            let jabQ = 0;
+            let spinQ = 0;
+            let finalQ = 0;
+
+            if (p < T_WIND) {
+              stance = 'wind';
+              const q = easeOut(p / T_WIND);
+              curX = x1 - ux * T * 0.12 * q;
+              curY = y1 - uy * T * 0.12 * q;
+              lift = -0.02 * q;
+            } else if (p < T_DASH) {
+              stance = 'dash';
+              const q = easeOut((p - T_WIND) / (T_DASH - T_WIND));
+              const sx = x1 - ux * T * 0.12;
+              const sy = y1 - uy * T * 0.12;
+              curX = sx + (meleeX - sx) * q;
+              curY = sy + (meleeY - sy) * q;
+              lift = Math.sin(q * Math.PI) * 0.05;
+            } else if (p < T_FLURRY) {
+              stance = 'jab';
+              const fq = (p - T_DASH) / (T_FLURRY - T_DASH);
+              const per = 1 / jabs;
+              jabIndex = Math.min(jabs - 1, Math.floor(fq / per));
+              jabQ = (fq - jabIndex * per) / per;
+              // mỗi nhát: người nhào tới theo nhịp, nhún nhẹ
+              const e = jabQ < 0.35 ? easeOut(jabQ / 0.35) : (jabQ < 0.5 ? 1 : 1 - easeInOut((jabQ - 0.5) / 0.5));
+              curX = meleeX + ux * T * 0.10 * e;
+              curY = meleeY + uy * T * 0.10 * e;
+              lift = 0.012 * Math.sin(jabQ * Math.PI);
+            } else if (p < T_SPIN) {
+              stance = 'spin';
+              spinQ = (p - T_FLURRY) / (T_SPIN - T_FLURRY);
+              // lùi nhẹ khi xoay thương tụ lực rồi nén người
+              const back = Math.sin(Math.min(1, spinQ * 1.15) * Math.PI * 0.5) * T * 0.16;
+              curX = meleeX - ux * back;
+              curY = meleeY - uy * back;
+              lift = 0.03 * Math.sin(spinQ * Math.PI);
+            } else if (p < T_FINAL) {
+              stance = 'final';
+              finalQ = (p - T_SPIN) / (T_FINAL - T_SPIN);
+              const q = easeOut(finalQ * 1.35);
+              const sx = meleeX - ux * T * 0.16;
+              const sy = meleeY - uy * T * 0.16;
+              curX = sx + (throughX - sx) * q;
+              curY = sy + (throughY - sy) * q;
+              lift = 0.02;
+            } else {
+              stance = 'return';
+              const q = easeInOut((p - T_FINAL) / (1 - T_FINAL));
+              curX = throughX + (x1 - throughX) * q;
+              curY = throughY + (y1 - throughY) * q;
+              lift = Math.sin(q * Math.PI) * 0.035;
+            }
+
+            // ---------- Cập nhật vị trí hiển thị 2 bên ----------
+            if (ef.attacker) {
+              ef.attacker.visualOffsetX = (curX - x1) / T;
+              ef.attacker.visualOffsetY = (curY - y1) / T;
+              ef.attacker.visualLift = lift;
+            }
+            if (target) {
+              let tOffX = 0;
+              let tOffY = 0;
+              if (stance === 'jab') {
+                // mỗi nhát đâm làm địch giật lùi rồi trụ lại
+                const hitPulse = jabQ < 0.35 ? easeOut(jabQ / 0.35) : 1 - easeInOut((jabQ - 0.35) / 0.65);
+                const side = (jabIndex % 2 === 0 ? 1 : -1);
+                tOffX = (ux * 0.045 + px * 0.018 * side) * hitPulse;
+                tOffY = (uy * 0.045 + py * 0.018 * side) * hitPulse;
+                if (jabQ > 0.28 && ef._lastJabFlash !== jabIndex) {
+                  ef._lastJabFlash = jabIndex;
+                  target.hitFlash = Math.max(target.hitFlash || 0, 0.14);
+                }
+              } else if (stance === 'spin') {
+                tOffX = ux * 0.02;
+                tOffY = uy * 0.02;
+              } else if (stance === 'final') {
+                const kb = p >= IMPACT_AT ? easeOut((p - IMPACT_AT) / 0.07) : 0;
+                tOffX = ux * 0.30 * kb;
+                tOffY = uy * 0.30 * kb;
+              } else if (stance === 'return') {
+                const kbBack = 1 - easeInOut((p - T_FINAL) / (1 - T_FINAL));
+                tOffX = ux * 0.30 * kbBack;
+                tOffY = uy * 0.30 * kbBack;
               }
-              // Mũi thương nhọn lóe sáng ở cuối mỗi cú đâm.
-              ctx.fillStyle = '#f0f9ff';
+              target.visualOffsetX = tOffX;
+              target.visualOffsetY = tOffY;
+            }
+
+            // Bàn tay cầm thương (hơi lệch ra trước ngực)
+            const handX = curX + ux * T * 0.06;
+            const handY = curY + uy * T * 0.02 - T * 0.06;
+
+            // ---------- Hàm vẽ ngân thương ----------
+            // angle: hướng thương; reachFront/reachBack: phần thân thương lộ ra trước/sau tay
+            const drawSpear = (ax, ay, ang, front, back, glow) => {
+              const cs = Math.cos(ang);
+              const sn = Math.sin(ang);
+              const bx = ax - cs * back;
+              const by = ay - sn * back;
+              const tx = ax + cs * front;
+              const ty = ay + sn * front;
+              ctx.save();
+              ctx.lineCap = 'round';
+              if (glow > 0) {
+                ctx.shadowColor = '#38bdf8';
+                ctx.shadowBlur = T * 0.22 * glow;
+              }
+              // cán thương (viền xám xanh + lõi trắng)
+              ctx.strokeStyle = '#64748b';
+              ctx.lineWidth = Math.max(3, T * 0.052);
               ctx.beginPath();
-              ctx.moveTo(tipX + ux * tileSize * 0.10, tipY + uy * tileSize * 0.10);
-              ctx.lineTo(tipX + px * tileSize * 0.075, tipY + py * tileSize * 0.075);
-              ctx.lineTo(tipX - px * tileSize * 0.075, tipY - py * tileSize * 0.075);
+              ctx.moveTo(bx, by);
+              ctx.lineTo(tx, ty);
+              ctx.stroke();
+              ctx.strokeStyle = '#f1f5f9';
+              ctx.lineWidth = Math.max(1.5, T * 0.026);
+              ctx.beginPath();
+              ctx.moveTo(bx, by);
+              ctx.lineTo(tx, ty);
+              ctx.stroke();
+              // mũi thương hình lá
+              const hl = T * 0.15;
+              const hw = T * 0.052;
+              ctx.fillStyle = '#ffffff';
+              ctx.strokeStyle = '#38bdf8';
+              ctx.lineWidth = Math.max(1, T * 0.014);
+              ctx.beginPath();
+              ctx.moveTo(tx + cs * hl, ty + sn * hl);
+              ctx.quadraticCurveTo(tx + cs * hl * 0.35 - sn * hw * 1.2, ty + sn * hl * 0.35 + cs * hw * 1.2, tx, ty);
+              ctx.quadraticCurveTo(tx + cs * hl * 0.35 + sn * hw * 1.2, ty + sn * hl * 0.35 - cs * hw * 1.2, tx + cs * hl, ty + sn * hl);
               ctx.closePath();
               ctx.fill();
-              ctx.restore();
-            });
-            // Vòng lóe ở mục tiêu đúng lúc mũi thương cuối chạm tới.
-            if (p >= 0.86) {
-              const q = Math.min(1, (p - 0.86) / 0.14);
-              const cx = x2;
-              const cy = y2;
-              ctx.globalAlpha = 1 - q;
-              ctx.strokeStyle = '#e0f2fe';
-              ctx.lineWidth = Math.max(2, tileSize * 0.055);
-              ctx.shadowColor = '#38bdf8';
-              ctx.shadowBlur = tileSize * 0.3;
-              ctx.beginPath();
-              ctx.arc(cx, cy, tileSize * (0.12 + q * 0.46), 0, Math.PI * 2);
               ctx.stroke();
-              ctx.fillStyle = '#ffffff';
+              // tua đỏ dưới mũi thương
+              ctx.strokeStyle = '#ef4444';
+              ctx.lineWidth = Math.max(2, T * 0.03);
+              const sway = Math.sin(ef.life * 30) * T * 0.02;
               ctx.beginPath();
-              ctx.arc(cx, cy, tileSize * (0.08 * (1 - q)), 0, Math.PI * 2);
-              ctx.fill();
+              ctx.moveTo(tx - cs * T * 0.01, ty - sn * T * 0.01);
+              ctx.quadraticCurveTo(tx - cs * T * 0.09 + sway, ty - sn * T * 0.09 + sway, tx - cs * T * 0.15 - sn * T * 0.04, ty - sn * T * 0.15 + cs * T * 0.04);
+              ctx.stroke();
+              ctx.restore();
+              return { tx, ty };
+            };
+
+            const baseAng = Math.atan2(dy, dx);
+
+            // Hạt tụ khí + vệt gió: dùng chung
+            const drawSpeedLines = (cx, cy, strength, count) => {
+              ctx.save();
+              ctx.lineCap = 'round';
+              for (let k = 0; k < count; k++) {
+                const off = ((k + 0.5) / count - 0.5) * T * 0.62;
+                const l = T * (0.28 + ((k * 37) % 7) * 0.05) * strength;
+                const sx = cx - ux * T * 0.12 + px * off;
+                const sy = cy - uy * T * 0.12 + py * off;
+                ctx.strokeStyle = `rgba(186, 230, 253, ${(0.65 * strength).toFixed(3)})`;
+                ctx.lineWidth = Math.max(1.5, T * 0.022);
+                ctx.beginPath();
+                ctx.moveTo(sx, sy);
+                ctx.lineTo(sx - ux * l, sy - uy * l);
+                ctx.stroke();
+              }
+              ctx.restore();
+            };
+
+            // ---------- Vẽ theo giai đoạn ----------
+            if (stance === 'wind') {
+              const q = p / T_WIND;
+              // thương kéo ngược ra sau, tụ khí xanh
+              const ang = baseAng + (-0.5 + 0.45 * q) * 0 + Math.PI * 0 + (-0.35 * (1 - q));
+              drawSpear(handX, handY, baseAng + 0.18 * q, T * 0.24, T * 0.46 + T * 0.1 * q, q);
+              ctx.save();
+              for (let k = 0; k < 8; k++) {
+                const a = (k / 8) * Math.PI * 2 + ef.life * 6;
+                const rr = T * (0.46 - 0.30 * q);
+                ctx.fillStyle = `rgba(125, 211, 252, ${(0.75 * q).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(curX + Math.cos(a) * rr, curY - T * 0.06 + Math.sin(a) * rr * 0.7, Math.max(1.5, T * 0.026), 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.restore();
+            } else if (stance === 'dash') {
+              const q = (p - T_WIND) / (T_DASH - T_WIND);
+              // ảnh ảo trắng-xanh nối từ chỗ xuất phát
+              for (let g = 4; g >= 1; g--) {
+                const gq = Math.max(0, easeOut(q) - g * 0.14);
+                const gx = (x1 - ux * T * 0.12) + (meleeX - (x1 - ux * T * 0.12)) * gq;
+                const gy = (y1 - uy * T * 0.12) + (meleeY - (y1 - uy * T * 0.12)) * gq;
+                ctx.save();
+                ctx.globalAlpha = 0.20 * (1 - g / 5) * (1 - q * 0.4);
+                ctx.fillStyle = '#7dd3fc';
+                ctx.beginPath();
+                ctx.ellipse(gx, gy - T * 0.02, T * 0.19, T * 0.30, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+              drawSpeedLines(curX, curY, 1 - q * 0.3, 7);
+              drawSpear(handX, handY, baseAng, T * 0.40, T * 0.30, 0.8);
+            } else if (stance === 'jab') {
+              const e = jabQ < 0.35 ? easeOut(jabQ / 0.35) : (jabQ < 0.5 ? 1 : 1 - easeInOut((jabQ - 0.5) / 0.5));
+              // mỗi nhát nhắm một vị trí khác nhau (ngực, vai, bụng, ...) cho chuỗi đòn sống động
+              const aimPattern = [0.0, -0.16, 0.14, -0.08, 0.18, -0.2, 0.06];
+              const aim = aimPattern[jabIndex % aimPattern.length];
+              const ang = baseAng + aim * 0.65;
+              const aimY = aim * T * 0.5;
+              const ax = handX + px * aimY * 0.4;
+              const ay = handY + py * aimY * 0.4 + aim * T * 0.18;
+              const front = T * (0.22 + 0.50 * e);
+              // vệt gió xuất thương
+              if (jabQ < 0.4) {
+                ctx.save();
+                ctx.lineCap = 'round';
+                for (let k = 0; k < 3; k++) {
+                  const off = (k - 1) * T * 0.035;
+                  ctx.strokeStyle = `rgba(224, 242, 254, ${(0.75 * (1 - jabQ / 0.4) * (1 - k * 0.25)).toFixed(3)})`;
+                  ctx.lineWidth = Math.max(1.5, T * 0.026 - k * 0.5);
+                  ctx.beginPath();
+                  ctx.moveTo(ax + Math.cos(ang) * T * 0.1 + px * off, ay + Math.sin(ang) * T * 0.1 + py * off);
+                  ctx.lineTo(ax + Math.cos(ang) * (front + T * 0.1) + px * off, ay + Math.sin(ang) * (front + T * 0.1) + py * off);
+                  ctx.stroke();
+                }
+                ctx.restore();
+              }
+              const tip = drawSpear(ax, ay, ang, front, T * 0.36, 0.9);
+              void tip;
+            } else if (stance === 'spin') {
+              // Xoay thương cầm tay như chong chóng, vòng sáng lớn dần
+              const rotQ = easeInOut(spinQ);
+              const rot = rotQ * Math.PI * 3.2;
+              const ringR = T * (0.30 + 0.18 * rotQ);
+              ctx.save();
+              ctx.globalAlpha = 0.85;
+              ctx.lineCap = 'round';
+              ctx.shadowColor = '#38bdf8';
+              ctx.shadowBlur = T * 0.28;
+              ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
+              ctx.lineWidth = Math.max(2, T * 0.038);
+              ctx.beginPath();
+              ctx.ellipse(handX, handY, ringR, ringR * 0.62, baseAng, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+              ctx.lineWidth = Math.max(1.5, T * 0.02);
+              ctx.beginPath();
+              ctx.ellipse(handX, handY, ringR * 0.72, ringR * 0.45, baseAng, rot * 0.5, rot * 0.5 + Math.PI * 1.35);
+              ctx.stroke();
+              ctx.restore();
+              const sAng = baseAng + rot;
+              drawSpear(handX, handY, sAng, T * 0.34, T * 0.34, 1);
+              // khí xanh bốc ở mũi thương, tụ vào tâm
+              ctx.save();
+              for (let k = 0; k < 10; k++) {
+                const a = (k / 10) * Math.PI * 2 - ef.life * 9;
+                const rr = T * (0.62 - 0.40 * spinQ) ;
+                ctx.fillStyle = `rgba(186, 230, 253, ${(0.55 * spinQ + 0.2).toFixed(3)})`;
+                ctx.beginPath();
+                ctx.arc(handX + Math.cos(a) * rr, handY + Math.sin(a) * rr * 0.65, Math.max(1.5, T * 0.024), 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.restore();
+            } else if (stance === 'final') {
+              // Nhát xuyên tâm: tia sáng dài xuyên qua mục tiêu + rồng bạc cuộn quanh (kỹ năng)
+              const burst = easeOut(finalQ * 1.6);
+              const thrustFront = T * (0.30 + 0.62 * burst);
+              const tip = drawSpear(handX, handY, baseAng, thrustFront, T * 0.30, 1.4);
+
+              const beamLen = T * (0.55 + 1.15 * burst);
+              const beamFade = 1 - clamp01((finalQ - 0.55) / 0.45);
+              ctx.save();
+              ctx.lineCap = 'round';
+              ctx.globalAlpha = Math.max(0, beamFade);
+              ctx.shadowColor = '#7dd3fc';
+              ctx.shadowBlur = T * 0.35;
+              // quầng sáng ngoài
+              ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+              ctx.lineWidth = Math.max(5, T * (isSkillCast ? 0.20 : 0.15));
+              ctx.beginPath();
+              ctx.moveTo(handX, handY);
+              ctx.lineTo(handX + ux * beamLen, handY + uy * beamLen);
+              ctx.stroke();
+              // lõi trắng
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = Math.max(2.5, T * (isSkillCast ? 0.08 : 0.06));
+              ctx.beginPath();
+              ctx.moveTo(handX, handY);
+              ctx.lineTo(handX + ux * beamLen, handY + uy * beamLen);
+              ctx.stroke();
+
+              if (isSkillCast) {
+                // hai dải xoắn "rồng" quấn quanh tia thương
+                for (let strand = 0; strand < 2; strand++) {
+                  ctx.strokeStyle = strand === 0 ? 'rgba(224, 242, 254, 0.95)' : 'rgba(125, 211, 252, 0.9)';
+                  ctx.lineWidth = Math.max(2, T * 0.04);
+                  ctx.beginPath();
+                  const steps = 26;
+                  for (let s = 0; s <= steps; s++) {
+                    const u = s / steps;
+                    const along = beamLen * u;
+                    const amp = T * 0.12 * Math.sin(Math.PI * u) * (1 - 0.4 * u);
+                    const wave = Math.sin(u * Math.PI * 4.2 + ef.life * 22 + strand * Math.PI) * amp;
+                    const sx = handX + ux * along + px * wave;
+                    const sy = handY + uy * along + py * wave;
+                    if (s === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+                  }
+                  ctx.stroke();
+                }
+              }
+              ctx.restore();
+              void tip;
+            } else if (stance === 'return') {
+              const q = (p - T_FINAL) / (1 - T_FINAL);
+              // vác thương về, vệt gió mờ dần
+              drawSpear(handX, handY, baseAng - 0.9 * easeInOut(q), T * 0.22, T * 0.40, 0.3 * (1 - q));
+              if (q < 0.5) drawSpeedLines(curX, curY, 0.6 * (1 - q * 2), 4);
             }
-            if (p >= 0.88 && !ef.impactTriggered) {
+
+            // ---------- Tia lửa mỗi nhát đâm (không trạng thái: tính theo thời gian từ đỉnh mỗi nhát) ----------
+            {
+              const per = (T_FLURRY - T_DASH) / jabs;
+              for (let j = 0; j < jabs; j++) {
+                const peakP = T_DASH + (j + 0.36) * per;
+                const age = (p - peakP) / (per * 1.4);
+                if (age < 0 || age > 1) continue;
+                const aimPattern = [0.0, -0.16, 0.14, -0.08, 0.18, -0.2, 0.06];
+                const aim = aimPattern[j % aimPattern.length];
+                const cx = x2 - ux * T * 0.20 + px * aim * T * 0.5;
+                const cy = y2 - uy * T * 0.20 + py * aim * T * 0.5 - T * 0.06 + aim * T * 0.15;
+                const inv = 1 - age;
+                ctx.save();
+                ctx.globalAlpha = inv;
+                ctx.lineCap = 'round';
+                ctx.shadowColor = '#38bdf8';
+                ctx.shadowBlur = T * 0.12;
+                for (let r = 0; r < 7; r++) {
+                  const a = baseAng + Math.PI + (r - 3) * 0.42 + (j % 2 === 0 ? 0.1 : -0.1);
+                  const r0 = T * (0.04 + age * 0.10);
+                  const r1 = T * (0.10 + age * 0.26);
+                  ctx.strokeStyle = r % 2 === 0 ? '#ffffff' : '#bae6fd';
+                  ctx.lineWidth = Math.max(1.5, T * 0.026 * inv + 0.5);
+                  ctx.beginPath();
+                  ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+                  ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+                  ctx.stroke();
+                }
+                ctx.fillStyle = 'rgba(255,255,255,0.9)';
+                ctx.beginPath();
+                ctx.arc(cx, cy, T * 0.05 * inv, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+            }
+
+            // ---------- Va chạm nhát cuối: vòng chấn động + tia xuyên ----------
+            if (p >= IMPACT_AT && p <= IMPACT_AT + 0.20) {
+              const hq = (p - IMPACT_AT) / 0.20;
+              const inv = 1 - hq;
+              const cx = x2;
+              const cy = y2 - T * 0.06;
+              ctx.save();
+              ctx.globalAlpha = inv;
+              ctx.shadowColor = '#7dd3fc';
+              ctx.shadowBlur = T * 0.3;
+              ctx.strokeStyle = '#e0f2fe';
+              ctx.lineWidth = Math.max(2.5, T * 0.06 * inv);
+              ctx.beginPath();
+              ctx.ellipse(cx, cy, T * (0.10 + hq * (isSkillCast ? 0.62 : 0.46)), T * (0.07 + hq * (isSkillCast ? 0.42 : 0.30)), 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = Math.max(1.5, T * 0.028);
+              for (let r = 0; r < 10; r++) {
+                const a = baseAng + (r / 10) * Math.PI * 2;
+                const r0 = T * (0.08 + hq * 0.16);
+                const r1 = T * (0.18 + hq * 0.46);
+                ctx.beginPath();
+                ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0 * 0.75);
+                ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1 * 0.75);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+
+            if (p >= IMPACT_AT && !ef.impactTriggered) {
               ef.impactTriggered = true;
+              if (target) target.hitFlash = Math.max(target.hitFlash || 0, 0.32);
               if (typeof ef.onImpact === 'function') ef.onImpact();
-              state.screenShake = Math.max(state.screenShake, 0.14);
+              state.screenShake = Math.max(state.screenShake, isSkillCast ? 0.28 : 0.20);
             }
           } else if (ef.type === 'guanyuAirCombo') {
             const attacker = ef.attacker;
             const target = ef.target;
             if (attacker && target) {
+              const isSkillCast = Boolean(ef.isSkill);
               const smooth = (v) => { const q = Math.max(0, Math.min(1, v)); return q * q * (3 - 2 * q); };
-              const run = smooth(p / 0.18);
-              const riseTarget = smooth((p - 0.18) / 0.18);
-              const riseAttacker = smooth((p - 0.32) / 0.16);
-              const fallTarget = smooth((p - 0.82) / 0.15);
-              const vanish = smooth((p - 0.84) / 0.10);
-              const reappear = smooth((p - 0.94) / 0.055);
+              const run = smooth(p / 0.16);
+              const riseTarget = smooth((p - 0.16) / 0.16);
+              const riseAttacker = smooth((p - 0.28) / 0.15);
+              const fallTarget = smooth((p - 0.80) / 0.15);
+              const vanish = smooth((p - 0.82) / 0.10);
+              const reappear = smooth((p - 0.92) / 0.075);
 
               // Lao tới và dừng sát đối thủ; chỉ thay đổi vị trí hiển thị.
               attacker.visualOffsetX = (ef.x2 - ef.x1) * 0.48 * run;
               attacker.visualOffsetY = (ef.y2 - ef.y1) * 0.48 * run;
               // Hất đối thủ thẳng đứng, sau đó Quan Vũ bay lên ngang tầm.
-              target.visualLift = p < 0.36 ? 1.12 * riseTarget : 1.12 * (1 - fallTarget);
-              attacker.visualLift = 1.12 * riseAttacker * (1 - smooth((p - 0.84) / 0.10));
-              attacker.visualAlpha = p < 0.84 ? 1 : (1 - vanish) * (1 - reappear) + reappear;
-              if (p >= 0.94) {
+              const liftPeak = isSkillCast ? 1.24 : 1.12;
+              target.visualLift = p < 0.34 ? liftPeak * riseTarget : liftPeak * (1 - fallTarget);
+              attacker.visualLift = liftPeak * riseAttacker * (1 - smooth((p - 0.82) / 0.10));
+              attacker.visualAlpha = p < 0.82 ? 1 : (1 - vanish) * (1 - reappear) + reappear;
+              if (p >= 0.92) {
                 attacker.visualOffsetX *= (1 - reappear);
                 attacker.visualOffsetY *= (1 - reappear);
                 attacker.visualLift *= (1 - reappear);
@@ -3119,35 +5040,60 @@
 
               const targetCx = boardOffsetX + (target.renderX + 0.5) * tileSize;
               const targetCy = boardOffsetY + (target.renderY + 0.56 - (target.visualLift || 0)) * tileSize;
-              const drawAirSlash = (q, second) => {
+
+              // Vệt đao trăng lưỡi liềm xanh ngọc & ánh vàng Thanh Long trên không
+              const drawAirSlash = (q, slashIndex) => {
                 const alpha = Math.sin(Math.PI * Math.max(0, Math.min(1, q)));
                 if (alpha <= 0) return;
+                const tilt = slashIndex === 0 ? 0.22 : (slashIndex === 1 ? -0.22 : 0.02);
+                const radiusScale = slashIndex === 2 ? 0.68 : 0.56;
                 ctx.save();
                 ctx.globalAlpha = alpha;
                 ctx.translate(targetCx, targetCy - tileSize * 0.12);
-                ctx.rotate(second ? -0.18 : 0.18);
+                ctx.rotate(tilt);
                 ctx.lineCap = 'round';
-                ctx.shadowColor = '#4ade80';
-                ctx.shadowBlur = tileSize * 0.24;
-                ctx.strokeStyle = '#bbf7d0';
-                ctx.lineWidth = Math.max(3, tileSize * 0.105);
+                ctx.shadowColor = isSkillCast && slashIndex === 2 ? '#facc15' : '#34d399';
+                ctx.shadowBlur = tileSize * 0.26;
+
+                // Vệt sáng ngoài xanh ngọc / vàng kim
+                ctx.strokeStyle = isSkillCast && slashIndex === 2 ? '#fef08a' : '#a7f3d0';
+                ctx.lineWidth = Math.max(3, tileSize * (slashIndex === 2 ? 0.13 : 0.105));
                 ctx.beginPath();
-                ctx.arc(0, 0, tileSize * 0.55, second ? Math.PI * 1.12 : Math.PI * 0.12, second ? Math.PI * 1.92 : Math.PI * 0.92);
+                ctx.arc(0, 0, tileSize * radiusScale, slashIndex === 1 ? Math.PI * 1.10 : Math.PI * 0.10, slashIndex === 1 ? Math.PI * 1.94 : Math.PI * 0.94);
                 ctx.stroke();
+
+                // Lõi đao đậm sắc nét
                 ctx.shadowBlur = tileSize * 0.12;
-                ctx.strokeStyle = '#16a34a';
-                ctx.lineWidth = Math.max(2, tileSize * 0.045);
+                ctx.strokeStyle = isSkillCast && slashIndex === 2 ? '#eab308' : '#059669';
+                ctx.lineWidth = Math.max(2, tileSize * 0.048);
                 ctx.beginPath();
-                ctx.arc(0, 0, tileSize * 0.48, second ? Math.PI * 1.12 : Math.PI * 0.12, second ? Math.PI * 1.92 : Math.PI * 0.92);
+                ctx.arc(0, 0, tileSize * (radiusScale - 0.06), slashIndex === 1 ? Math.PI * 1.10 : Math.PI * 0.10, slashIndex === 1 ? Math.PI * 1.94 : Math.PI * 0.94);
                 ctx.stroke();
                 ctx.restore();
               };
-              if (p >= 0.49 && p <= 0.64) drawAirSlash((p - 0.49) / 0.15, false);
-              if (p >= 0.67 && p <= 0.82) drawAirSlash((p - 0.67) / 0.15, true);
+
+              if (p >= 0.45 && p <= 0.58) drawAirSlash((p - 0.45) / 0.13, 0);
+              if (p >= 0.60 && p <= 0.73) drawAirSlash((p - 0.60) / 0.13, 1);
+              if (isSkillCast && p >= 0.72 && p <= 0.86) drawAirSlash((p - 0.72) / 0.14, 2);
+
+              // Quầng sáng Thanh Long bùng nhẹ khi nhát chém cuối chạm địch
+              const hitWindowStart = isSkillCast ? 0.78 : 0.74;
+              if (p >= hitWindowStart && p <= hitWindowStart + 0.14) {
+                const q = (p - hitWindowStart) / 0.14;
+                const burstAlpha = Math.sin(Math.PI * Math.min(1, q));
+                ctx.save();
+                ctx.globalAlpha = burstAlpha * 0.85;
+                ctx.strokeStyle = isSkillCast ? '#fde047' : '#6ee7b7';
+                ctx.lineWidth = Math.max(2, tileSize * 0.045);
+                ctx.beginPath();
+                ctx.arc(targetCx, targetCy - tileSize * 0.10, tileSize * (0.16 + q * 0.42), 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+              }
 
               // Vòng sáng dưới chân đánh dấu Quan Vũ biến mất rồi trở về ô cũ.
-              if (p >= 0.91) {
-                const q = (p - 0.91) / 0.09;
+              if (p >= 0.90) {
+                const q = (p - 0.90) / 0.10;
                 const ox = boardOffsetX + (ef.x1 + 0.5) * tileSize;
                 const oy = boardOffsetY + (ef.y1 + 0.82) * tileSize;
                 ctx.globalAlpha = Math.sin(Math.PI * Math.min(1, q)) * 0.9;
@@ -3158,40 +5104,115 @@
                 ctx.stroke();
               }
 
-              if (p >= 0.80 && !ef.impactTriggered) {
-                // Nhát chém thứ hai chạm địch: lúc này mới xử lý sát thương.
+              const impactMark = isSkillCast ? 0.81 : 0.77;
+              if (p >= impactMark && !ef.impactTriggered) {
+                // Nhát chém quyết định chạm địch: lúc này mới xử lý sát thương.
                 ef.impactTriggered = true;
                 if (typeof ef.onImpact === 'function') ef.onImpact();
-                state.screenShake = Math.max(state.screenShake, 0.18);
+                state.screenShake = Math.max(state.screenShake, isSkillCast ? 0.24 : 0.18);
               }
             }
           } else if (ef.type === 'xiaoqiaoLotus') {
             const x1 = boardOffsetX + (ef.x1 + 0.5) * tileSize;
-            const y1 = boardOffsetY + (ef.y1 + 0.5) * tileSize - tileSize * 0.48;
+            const y1 = boardOffsetY + (ef.y1 + 0.52) * tileSize;
             const x2 = boardOffsetX + (ef.x2 + 0.5) * tileSize;
-            const y2 = boardOffsetY + (ef.y2 + 0.5) * tileSize;
-            const chargeEnd = 0.34;
-            const impactAt = 0.66;
-            const flowerSize = Math.max(8, tileSize * 0.17);
+            const y2 = boardOffsetY + (ef.y2 + 0.52) * tileSize;
+            const danceEnd = 0.30;
+            const impactAt = 0.68;
+            const isSkillCast = Boolean(ef.isSkill);
+            const flowerSize = Math.max(9, tileSize * (isSkillCast ? 0.21 : 0.17));
 
-            // Hàm vẽ một đóa sen phép thuật nhìn từ trên xuống.
+            // Nhún người múa quạt nhẹ ở giai đoạn khởi vũ
+            if (ef.attacker) {
+              if (p < danceEnd) {
+                const q = p / danceEnd;
+                ef.attacker.visualLift = Math.sin(q * Math.PI) * 0.14;
+                ef.attacker.visualOffsetX = Math.sin(q * Math.PI * 2) * 0.06;
+              } else {
+                ef.attacker.visualLift = 0;
+                ef.attacker.visualOffsetX = 0;
+              }
+            }
+
+            // Vẽ một cánh hoa đào / hoa sen mềm mại
+            const drawPetal = (px, py, len, wid, angle, fill, alpha) => {
+              ctx.save();
+              ctx.globalAlpha *= alpha;
+              ctx.translate(px, py);
+              ctx.rotate(angle);
+              ctx.fillStyle = fill;
+              ctx.beginPath();
+              ctx.moveTo(0, -len * 0.5);
+              ctx.quadraticCurveTo(wid, -len * 0.1, 0, len * 0.5);
+              ctx.quadraticCurveTo(-wid, -len * 0.1, 0, -len * 0.5);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            };
+
+            // Vẽ chiếc quạt hoa xòe của Tiểu Kiều đang xoay tròn
+            const drawSpinningFan = (cx, cy, radius, rotation, scale) => {
+              ctx.save();
+              ctx.translate(cx, cy);
+              ctx.rotate(rotation);
+              ctx.scale(scale, scale);
+              ctx.shadowColor = isSkillCast ? '#fbbf24' : '#fb7185';
+              ctx.shadowBlur = radius * 0.65;
+
+              const span = Math.PI * 1.18;
+              const startA = -span * 0.5;
+              const grad = ctx.createRadialGradient(0, 0, radius * 0.12, 0, 0, radius);
+              grad.addColorStop(0, '#fff7ed');
+              grad.addColorStop(0.55, '#fbcfe8');
+              grad.addColorStop(1, isSkillCast ? '#f43f5e' : '#fb7185');
+
+              ctx.fillStyle = grad;
+              ctx.strokeStyle = isSkillCast ? '#fde047' : '#fff1f2';
+              ctx.lineWidth = Math.max(1.5, radius * 0.08);
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.arc(0, 0, radius, startA, startA + span);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+
+              // Nan quạt mảnh màu vàng kim
+              ctx.strokeStyle = '#f59e0b';
+              ctx.lineWidth = Math.max(1, radius * 0.045);
+              for (let rib = 1; rib < 6; rib++) {
+                const a = startA + (span * rib) / 6;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(a) * radius * 0.94, Math.sin(a) * radius * 0.94);
+                ctx.stroke();
+              }
+
+              // Đinh tán ngọc ở chuôi quạt
+              ctx.fillStyle = '#fef08a';
+              ctx.beginPath();
+              ctx.arc(0, 0, radius * 0.14, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            };
+
+            // Vẽ đóa liên hoa nở rộ
             const drawLotus = (cx, cy, size, rotation, opacity) => {
               ctx.save();
               ctx.globalAlpha *= opacity;
               ctx.translate(cx, cy);
               ctx.rotate(rotation);
-              ctx.shadowColor = '#fb7185';
+              ctx.shadowColor = isSkillCast ? '#fbbf24' : '#fb7185';
               ctx.shadowBlur = size * 0.85;
               for (let petal = 0; petal < 8; petal++) {
-                const a = petal * Math.PI / 4;
+                const a = (petal * Math.PI) / 4;
                 ctx.save();
                 ctx.rotate(a);
                 const grad = ctx.createLinearGradient(0, -size * 0.15, 0, -size * 1.05);
-                grad.addColorStop(0, '#fff7ed');
+                grad.addColorStop(0, '#fffbeb');
                 grad.addColorStop(0.48, '#f9a8d4');
-                grad.addColorStop(1, '#db2777');
+                grad.addColorStop(1, isSkillCast ? '#e11d48' : '#db2777');
                 ctx.fillStyle = grad;
-                ctx.strokeStyle = '#fff1f2';
+                ctx.strokeStyle = isSkillCast ? '#fef08a' : '#fff1f2';
                 ctx.lineWidth = Math.max(1, size * 0.055);
                 ctx.beginPath();
                 ctx.ellipse(0, -size * 0.53, size * 0.25, size * 0.57, 0, 0, Math.PI * 2);
@@ -3199,97 +5220,386 @@
                 ctx.stroke();
                 ctx.restore();
               }
-              ctx.shadowBlur = size * 0.35;
               ctx.fillStyle = '#fbbf24';
               ctx.beginPath();
-              ctx.arc(0, 0, size * 0.22, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.fillStyle = '#fff7ad';
-              ctx.beginPath();
-              ctx.arc(-size * 0.05, -size * 0.06, size * 0.08, 0, Math.PI * 2);
+              ctx.arc(0, 0, size * 0.24, 0, Math.PI * 2);
               ctx.fill();
               ctx.restore();
             };
 
-            if (p < chargeEnd) {
-              // Tụ lực: đóa sen dần nở trên đỉnh đầu Tiểu Kiều.
-              const q = p / chargeEnd;
-              const pulse = 0.92 + Math.sin(q * Math.PI * 5) * 0.12;
-              for (let mote = 0; mote < 8; mote++) {
-                const a = state.animTime * 3 + mote * Math.PI / 4;
-                const r = tileSize * (0.18 + q * 0.2);
-                ctx.fillStyle = '#fce7f3';
-                ctx.globalAlpha = 0.8 * (1 - q * 0.25);
-                ctx.beginPath();
-                ctx.arc(x1 + Math.cos(a) * r, y1 - tileSize * 0.1 + Math.sin(a) * r, Math.max(1.5, tileSize * 0.035), 0, Math.PI * 2);
-                ctx.fill();
-              }
-              drawLotus(x1, y1 - tileSize * 0.1, flowerSize * (0.35 + q * 0.8) * pulse, state.animTime * 0.7, 1);
-              ctx.globalAlpha = 0.55 * (1 - q);
-              ctx.strokeStyle = '#f9a8d4';
-              ctx.lineWidth = 2;
-              ctx.beginPath();
-              ctx.arc(x1, y1 - tileSize * 0.1, tileSize * (0.18 + q * 0.22), 0, Math.PI * 2);
-              ctx.stroke();
-            } else if (p < impactAt) {
-              // Đóa sen rời khỏi đầu, bay thành một vòng cung cao rồi rơi xuống địch.
-              const q = (p - chargeEnd) / (impactAt - chargeEnd);
-              const ease = q * q * (3 - 2 * q);
-              const arcHeight = tileSize * 1.05;
-              const fx = x1 + (x2 - x1) * ease;
-              const fy = (y1 + (y2 - y1) * ease) - Math.sin(q * Math.PI) * arcHeight;
+            if (p < danceEnd) {
+              // Giai đoạn 1: Khởi vũ xoay quạt & cánh hoa lượn quanh Tiểu Kiều
+              const q = p / danceEnd;
+              const ringR = tileSize * (0.22 + q * 0.24);
               ctx.save();
-              ctx.globalAlpha = 0.32;
-              ctx.strokeStyle = '#f9a8d4';
-              ctx.lineWidth = Math.max(2, tileSize * 0.055);
-              ctx.setLineDash([tileSize * 0.08, tileSize * 0.1]);
+              ctx.globalAlpha = Math.sin(q * Math.PI) * 0.85;
+              ctx.strokeStyle = isSkillCast ? '#fde047' : '#fbcfe8';
+              ctx.lineWidth = Math.max(2, tileSize * 0.045);
               ctx.beginPath();
-              ctx.moveTo(x1, y1);
-              ctx.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - arcHeight * 1.6, x2, y2);
+              ctx.arc(x1, y1 - tileSize * 0.06, ringR, q * Math.PI * 2, q * Math.PI * 2 + Math.PI * 1.35);
               ctx.stroke();
               ctx.restore();
-              for (let petal = 0; petal < 5; petal++) {
-                const a = state.animTime * 4 + petal * Math.PI * 2 / 5;
-                ctx.fillStyle = petal % 2 ? '#f9a8d4' : '#fff1f2';
-                ctx.globalAlpha = 0.8;
-                ctx.beginPath();
-                ctx.ellipse(fx + Math.cos(a) * flowerSize * 1.2, fy + Math.sin(a) * flowerSize * 0.8, flowerSize * 0.12, flowerSize * 0.24, a, 0, Math.PI * 2);
-                ctx.fill();
+
+              for (let k = 0; k < 6; k++) {
+                const a = q * Math.PI * 3 + (k * Math.PI * 2) / 6;
+                const px = x1 + Math.cos(a) * ringR * 1.15;
+                const py = y1 - tileSize * 0.08 + Math.sin(a) * ringR * 0.72;
+                drawPetal(px, py, tileSize * 0.13, tileSize * 0.075, a + 0.8, k % 2 ? '#f9a8d4' : '#fff1f2', 0.9);
               }
-              drawLotus(fx, fy, flowerSize * (1 + 0.12 * Math.sin(q * Math.PI * 6)), state.animTime * 1.8, 1);
+              if (q > 0.55) {
+                const fanQ = (q - 0.55) / 0.45;
+                drawSpinningFan(x1 + tileSize * 0.16, y1 - tileSize * 0.14, tileSize * 0.25, fanQ * Math.PI * 2.5, 0.7 + fanQ * 0.35);
+              }
+            } else if (p < impactAt) {
+              // Giai đoạn 2: Quạt xòe xoay tròn bay theo đường cong parabol, kéo theo cánh hoa rơi
+              const q = (p - danceEnd) / (impactAt - danceEnd);
+              const ease = q * q * (3 - 2 * q);
+              const arcHeight = tileSize * 0.82;
+              const fx = x1 + (x2 - x1) * ease;
+              const fy = (y1 + (y2 - y1) * ease) - Math.sin(q * Math.PI) * arcHeight;
+
+              // Vệt lụa hồng mờ theo quỹ đạo bay
+              ctx.save();
+              ctx.globalAlpha = 0.36;
+              ctx.strokeStyle = isSkillCast ? '#fda4af' : '#f9a8d4';
+              ctx.lineWidth = Math.max(2.5, tileSize * 0.065);
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(x1, y1);
+              ctx.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - arcHeight * 1.5, fx, fy);
+              ctx.stroke();
+              ctx.restore();
+
+              // Chuỗi cánh hoa rơi dọc đường bay của quạt
+              for (let tIdx = 1; tIdx <= 6; tIdx++) {
+                const trailQ = Math.max(0, q - tIdx * 0.065);
+                const tEase = trailQ * trailQ * (3 - 2 * trailQ);
+                const tx = x1 + (x2 - x1) * tEase + Math.sin(state.animTime * 9 + tIdx) * tileSize * 0.08;
+                const ty = (y1 + (y2 - y1) * tEase) - Math.sin(trailQ * Math.PI) * arcHeight + tIdx * tileSize * 0.025;
+                drawPetal(
+                  tx,
+                  ty,
+                  tileSize * 0.12,
+                  tileSize * 0.07,
+                  state.animTime * 5 + tIdx,
+                  tIdx % 2 ? '#f472b6' : '#fce7f3',
+                  Math.max(0.15, 0.85 - tIdx * 0.11)
+                );
+              }
+
+              drawSpinningFan(fx, fy, tileSize * (isSkillCast ? 0.30 : 0.26), q * Math.PI * 7.5, 1.05);
             } else {
-              // Nổ: cánh sen bung thành quầng sáng trắng-hồng và vàng.
-              const q = Math.min(1, ((p - impactAt) / (1 - impactAt)) * 1.25);
+              // Giai đoạn 3: Chạm mục tiêu — bung đóa liên hoa & vòng cánh hoa rực rỡ
+              const q = Math.min(1, (p - impactAt) / (1 - impactAt));
               const burstAlpha = 1 - q;
-              const cx = x2;
-              const cy = y2;
+              const radius = tileSize * (0.18 + q * (isSkillCast ? 0.92 : 0.72));
+
+              ctx.save();
               ctx.globalAlpha = burstAlpha;
-              const radius = tileSize * (0.12 + q * 0.72);
-              const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, radius);
-              glow.addColorStop(0, 'rgba(255,255,255,0.95)');
-              glow.addColorStop(0.38, 'rgba(249,168,212,0.72)');
-              glow.addColorStop(1, 'rgba(244,114,182,0)');
+              const glow = ctx.createRadialGradient(x2, y2, 1, x2, y2, radius);
+              glow.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+              glow.addColorStop(0.42, isSkillCast ? 'rgba(251, 191, 36, 0.72)' : 'rgba(249, 168, 212, 0.76)');
+              glow.addColorStop(1, 'rgba(244, 114, 182, 0)');
               ctx.fillStyle = glow;
               ctx.beginPath();
-              ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+              ctx.arc(x2, y2, radius, 0, Math.PI * 2);
               ctx.fill();
-              for (let petal = 0; petal < 10; petal++) {
-                const a = petal * Math.PI * 2 / 10 + q * 0.45;
-                const distance = tileSize * (0.12 + q * 0.68);
+
+              // Đóa liên hoa nở bừng ở tâm điểm chạm
+              drawLotus(x2, y2, flowerSize * (0.75 + q * 0.65), q * 1.4, burstAlpha);
+
+              // Vòng cánh hoa tỏa tròn ra xung quanh
+              const petalCount = isSkillCast ? 14 : 10;
+              for (let petal = 0; petal < petalCount; petal++) {
+                const a = (petal * Math.PI * 2) / petalCount + q * 0.65;
+                const dist = tileSize * (0.14 + q * (isSkillCast ? 0.86 : 0.66));
+                drawPetal(
+                  x2 + Math.cos(a) * dist,
+                  y2 + Math.sin(a) * dist,
+                  tileSize * 0.16 * (0.5 + burstAlpha * 0.6),
+                  tileSize * 0.09 * (0.5 + burstAlpha * 0.6),
+                  a + Math.PI * 0.5,
+                  petal % 2 ? '#f9a8d4' : (isSkillCast ? '#fef08a' : '#fff1f2'),
+                  burstAlpha
+                );
+              }
+
+              // Vòng sóng ngọc/vàng lan rộng (đặc biệt rõ khi dùng kỹ năng vùng)
+              ctx.strokeStyle = isSkillCast ? '#fde047' : '#fff7ed';
+              ctx.lineWidth = Math.max(2, tileSize * (isSkillCast ? 0.055 : 0.04));
+              ctx.beginPath();
+              ctx.arc(x2, y2, radius * 0.84, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+          } else if (ef.type === 'xiaoqiaoSkill') {
+            // LIÊN HOA VŨ: khởi vũ + pháp trận hoa -> nhiều quạt hoa bay hội tụ -> liên hoa nở rộ cả vùng
+            const T = tileSize;
+            const x1 = boardOffsetX + (ef.x1 + 0.5) * T;
+            const y1 = boardOffsetY + (ef.y1 + 0.52) * T;
+            const x2 = boardOffsetX + (ef.x2 + 0.5) * T;
+            const y2 = boardOffsetY + (ef.y2 + 0.52) * T;
+            const dx = x2 - x1, dy = y2 - y1;
+            const len = Math.max(1, Math.hypot(dx, dy));
+            const pxv = -dy / len, pyv = dx / len; // vector vuông góc hướng bay
+            const danceEnd = 0.24, flightEnd = 0.60;
+            const promoted = Boolean(ef.promoted);
+            const aoeR = Math.max(1, ef.aoe || 1);
+            const stg = getCurrentStage();
+            const aoeTiles = [];
+            for (let ox = -aoeR; ox <= aoeR; ox++) {
+              for (let oy = -aoeR; oy <= aoeR; oy++) {
+                if (Math.abs(ox) + Math.abs(oy) > aoeR) continue;
+                const tx = ef.x2 + ox, ty = ef.y2 + oy;
+                if (tx < 0 || ty < 0 || tx >= stg.cols || ty >= stg.rows) continue;
+                aoeTiles.push({ tx, ty, dist: Math.abs(ox) + Math.abs(oy),
+                  cx: boardOffsetX + (tx + 0.5) * T, cy: boardOffsetY + (ty + 0.54) * T });
+              }
+            }
+
+            // Nhún người xoay múa ở giai đoạn khởi vũ
+            if (ef.attacker) {
+              if (p < danceEnd) {
+                const q = p / danceEnd;
+                ef.attacker.visualLift = Math.sin(q * Math.PI) * 0.2;
+                ef.attacker.visualOffsetX = Math.sin(q * Math.PI * 2) * 0.07;
+              } else {
+                ef.attacker.visualLift = 0;
+                ef.attacker.visualOffsetX = 0;
+              }
+            }
+
+            // Vùng ảnh hưởng hiện mờ trên nền khi quạt đang bay (báo trước vùng nổ)
+            if (p >= danceEnd * 0.8 && p < flightEnd + 0.02) {
+              const wq = xqSmooth((p - danceEnd * 0.8) / (flightEnd - danceEnd * 0.8));
+              ctx.save();
+              ctx.globalAlpha = wq * 0.55;
+              ctx.strokeStyle = '#fda4af';
+              ctx.fillStyle = 'rgba(251, 207, 232, 0.28)';
+              ctx.lineWidth = Math.max(1.5, T * 0.03);
+              ctx.setLineDash([T * 0.12, T * 0.08]);
+              aoeTiles.forEach((tl) => {
+                roundRect(ctx, tl.cx - T * 0.46, tl.cy - T * 0.5, T * 0.92, T * 0.92, T * 0.14);
+                ctx.fill();
+                ctx.stroke();
+              });
+              ctx.setLineDash([]);
+              ctx.restore();
+            }
+
+            if (p < danceEnd) {
+              // Giai đoạn 1: pháp trận liên hoa nở dưới chân + cánh hoa xoáy bay lên + quạt xoay
+              const q = p / danceEnd;
+              xqDrawGroundMandala(x1, y1 + T * 0.26, T * (0.14 + q * 0.52), q * Math.PI * 3, Math.min(1, q * 2.2) * 0.95, promoted ? 12 : 8);
+              const spiral = promoted ? 10 : 7;
+              for (let k = 0; k < spiral; k++) {
+                const phase = (q * 1.25 + k / spiral) % 1;
+                const a = q * Math.PI * 5 + (k * Math.PI * 2) / spiral;
+                const rr = T * (0.34 - phase * 0.12);
+                xqDrawPetal(
+                  x1 + Math.cos(a) * rr,
+                  y1 + T * 0.22 - phase * T * 0.95 + Math.sin(a) * rr * 0.35,
+                  T * 0.13, T * 0.075, a + 0.9,
+                  k % 3 === 0 ? '#fde68a' : (k % 2 ? '#f9a8d4' : '#fff1f2'),
+                  Math.sin(phase * Math.PI) * 0.95
+                );
+              }
+              if (q > 0.4) {
+                const fq = (q - 0.4) / 0.6;
+                xqDrawFan(x1 + T * 0.16, y1 - T * 0.14, T * 0.26, fq * Math.PI * 3.2, 0.8 + fq * 0.2);
+              }
+            } else if (p < flightEnd) {
+              // Giai đoạn 2: nhiều quạt hoa bay vòng cung rồi hội tụ vào mục tiêu
+              const q = (p - danceEnd) / (flightEnd - danceEnd);
+              const ease = xqSmooth(q);
+              const fans = promoted ? 5 : 3;
+              const baseArc = T * 0.9;
+              // Vệt lụa chính
+              ctx.save();
+              ctx.globalAlpha = 0.34;
+              ctx.strokeStyle = '#fda4af';
+              ctx.lineWidth = Math.max(2.5, T * 0.07);
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(x1, y1);
+              ctx.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - baseArc * 1.5,
+                x1 + dx * ease, y1 + dy * ease - Math.sin(q * Math.PI) * baseArc);
+              ctx.stroke();
+              ctx.restore();
+              for (let i = 0; i < fans; i++) {
+                const side = fans === 1 ? 0 : (i - (fans - 1) / 2) / ((fans - 1) / 2); // -1..1
+                const main = Math.abs(side) < 0.01;
+                const lateral = side * T * 0.95 * (1 - ease);
+                const arcH = baseArc * (main ? 1 : 0.8 + 0.25 * (1 - Math.abs(side)));
+                const fxp = x1 + dx * ease + pxv * lateral;
+                const fyp = y1 + dy * ease + pyv * lateral - Math.sin(q * Math.PI) * arcH;
+                const spinDir = i % 2 ? -1 : 1;
+                // Cánh hoa rơi theo từng quạt
+                const trailN = main ? 7 : 3;
+                for (let tIdx = 1; tIdx <= trailN; tIdx++) {
+                  const tq = Math.max(0, q - tIdx * 0.06);
+                  const te = xqSmooth(tq);
+                  const tl = side * T * 0.95 * (1 - te);
+                  xqDrawPetal(
+                    x1 + dx * te + pxv * tl + Math.sin(state.animTime * 9 + tIdx + i) * T * 0.07,
+                    y1 + dy * te + pyv * tl - Math.sin(tq * Math.PI) * arcH + tIdx * T * 0.025,
+                    T * 0.12, T * 0.07, state.animTime * 5 + tIdx + i,
+                    (tIdx + i) % 2 ? '#f472b6' : '#fef3c7',
+                    Math.max(0.12, 0.85 - tIdx * 0.1)
+                  );
+                }
+                xqDrawFan(fxp, fyp, T * (main ? 0.32 : 0.22), spinDir * q * Math.PI * 8.5 + i, 1);
+              }
+            } else {
+              // Giai đoạn 3: liên hoa nở rộ tại mục tiêu, lan ra cả vùng
+              const q = Math.min(1, (p - flightEnd) / (1 - flightEnd));
+              const env = xqEnvelope(q, 0.62);
+
+              // Tia sáng trắng-vàng bùng lên
+              const flashQ = xqClamp01(q / 0.5);
+              if (flashQ < 1) {
+                const gr = T * (0.3 + flashQ * (0.9 + aoeR * 0.5));
                 ctx.save();
-                ctx.translate(cx + Math.cos(a) * distance, cy + Math.sin(a) * distance);
-                ctx.rotate(a);
-                ctx.fillStyle = petal % 2 ? '#f9a8d4' : '#fff7ed';
+                ctx.globalAlpha = (1 - flashQ) * 0.95;
+                const glow = ctx.createRadialGradient(x2, y2, 1, x2, y2, gr);
+                glow.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+                glow.addColorStop(0.4, 'rgba(251, 191, 36, 0.7)');
+                glow.addColorStop(1, 'rgba(244, 114, 182, 0)');
+                ctx.fillStyle = glow;
                 ctx.beginPath();
-                ctx.ellipse(0, 0, tileSize * 0.055 * burstAlpha + 1, tileSize * 0.13 * burstAlpha + 1, 0, 0, Math.PI * 2);
+                ctx.arc(x2, y2, gr, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.restore();
               }
-              ctx.strokeStyle = '#fff7ed';
-              ctx.lineWidth = Math.max(2, tileSize * 0.045);
+
+              // Hoa nhỏ nở lần lượt trên các ô lân cận (lan từ tâm ra ngoài)
+              aoeTiles.forEach((tl) => {
+                if (tl.dist === 0) return;
+                const delay = 0.10 * tl.dist;
+                const lq = xqClamp01((q - delay) / (1 - delay));
+                if (lq <= 0) return;
+                const lenv = xqEnvelope(lq, 0.55);
+                xqDrawGroundMandala(tl.cx, tl.cy + T * 0.2, T * (0.12 + xqSmooth(lq * 1.6) * 0.40), lq * 2.4, lenv * 0.9, 8);
+                xqDrawLotus(tl.cx, tl.cy - T * 0.02, T * 0.24 * xqSmooth(Math.min(1, lq * 2)), -lq * 1.6, lenv, 2, 1);
+              });
+
+              // Sóng lan dưới đất (elip dẹt)
+              for (let w = 0; w < 2; w++) {
+                const wq = xqClamp01(q * 1.1 - w * 0.16);
+                if (wq <= 0 || wq >= 1) continue;
+                ctx.save();
+                ctx.globalAlpha = (1 - wq) * 0.9;
+                ctx.strokeStyle = w ? '#fda4af' : '#fde047';
+                ctx.lineWidth = Math.max(2, T * (0.055 - w * 0.015));
+                ctx.beginPath();
+                ctx.ellipse(x2, y2 + T * 0.22, T * (0.3 + wq * (aoeR + 0.6)), T * (0.3 + wq * (aoeR + 0.6)) * 0.55, 0, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+              }
+
+              // Đóa liên hoa khổng lồ ở tâm: bung ra, xoay chậm
+              const bloom = xqSmooth(Math.min(1, q * 2.2));
+              xqDrawLotus(x2, y2 - T * 0.06, T * (0.30 + bloom * 0.34) * (promoted ? 1.12 : 1), q * 1.3, env, promoted ? 3 : 2, 1);
+
+              // Vòng cánh hoa tỏa rộng
+              const ringN = promoted ? 18 : 12;
+              for (let k = 0; k < ringN; k++) {
+                const a = (k * Math.PI * 2) / ringN + q * 0.9 * (k % 2 ? 1 : -1);
+                const dist = T * (0.18 + q * (aoeR * 0.75 + 0.55)) * (0.85 + (k % 3) * 0.12);
+                xqDrawPetal(
+                  x2 + Math.cos(a) * dist,
+                  y2 - T * 0.05 + Math.sin(a) * dist * 0.8 - q * T * 0.12,
+                  T * 0.17 * (0.6 + env * 0.5), T * 0.095 * (0.6 + env * 0.5),
+                  a + Math.PI * 0.5 + q * 3,
+                  k % 3 === 0 ? '#fef08a' : (k % 2 ? '#f9a8d4' : '#fff1f2'),
+                  env
+                );
+              }
+
+              // Đom đóm vàng bay lên
+              for (let k = 0; k < 9; k++) {
+                const phase = (q * 1.1 + k / 9) % 1;
+                const ang = k * 2.4;
+                ctx.save();
+                ctx.globalAlpha = Math.sin(phase * Math.PI) * env;
+                ctx.fillStyle = k % 2 ? '#fde047' : '#ffffff';
+                ctx.beginPath();
+                ctx.arc(x2 + Math.cos(ang) * T * (0.2 + (k % 4) * 0.12), y2 - phase * T * 0.95,
+                  Math.max(1.5, T * 0.025), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+            }
+          } else if (ef.type === 'xiaoqiaoHeal') {
+            // Dòng hoa chữa lành bay tới đồng minh -> cột sáng xanh-vàng + dấu cộng bay lên
+            const T = tileSize;
+            const x1 = boardOffsetX + (ef.x1 + 0.5) * T;
+            const y1 = boardOffsetY + (ef.y1 + 0.5) * T;
+            const x2 = boardOffsetX + (ef.x2 + 0.5) * T;
+            const y2 = boardOffsetY + (ef.y2 + 0.5) * T;
+            const streamN = ef.promoted ? 12 : 8;
+            const arcH = T * 0.75;
+
+            // Dòng cánh hoa (0 -> 0.55)
+            if (p < 0.6) {
+              const q = p / 0.55;
+              for (let k = 0; k < streamN; k++) {
+                const tq = xqClamp01(q * 1.35 - (k / streamN) * 0.45);
+                if (tq <= 0 || tq >= 1) continue;
+                const te = xqSmooth(tq);
+                const wob = Math.sin(state.animTime * 8 + k * 1.7) * T * 0.07;
+                xqDrawPetal(
+                  x1 + (x2 - x1) * te + wob,
+                  y1 + (y2 - y1) * te - Math.sin(tq * Math.PI) * arcH,
+                  T * 0.14, T * 0.08, state.animTime * 6 + k,
+                  k % 3 === 0 ? '#bbf7d0' : (k % 2 ? '#fbcfe8' : '#fef9c3'),
+                  Math.sin(tq * Math.PI) * 0.95
+                );
+              }
+            }
+
+            // Hồi phục tại đồng minh (từ 0.38)
+            if (p >= 0.38) {
+              const q = (p - 0.38) / 0.62;
+              const env = xqEnvelope(q, 0.55);
+              ctx.save();
+              // Vòng sáng dưới chân
+              xqDrawGroundMandala(x2, y2 + T * 0.28, T * (0.2 + xqSmooth(Math.min(1, q * 1.5)) * 0.34), -q * 3, env * 0.85, 8);
+              // Cột sáng
+              ctx.globalAlpha = env * 0.75;
+              const colH = T * (0.4 + xqSmooth(Math.min(1, q * 1.8)) * 0.85);
+              const colW = T * 0.34;
+              const cg = ctx.createLinearGradient(0, y2 + T * 0.25, 0, y2 + T * 0.25 - colH);
+              cg.addColorStop(0, 'rgba(134, 239, 172, 0.75)');
+              cg.addColorStop(0.6, 'rgba(254, 240, 138, 0.35)');
+              cg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+              ctx.fillStyle = cg;
               ctx.beginPath();
-              ctx.arc(cx, cy, radius * 0.72, 0, Math.PI * 2);
-              ctx.stroke();
+              ctx.ellipse(x2, y2 + T * 0.25, colW, colW * 0.4, 0, 0, Math.PI * 2);
+              ctx.rect(x2 - colW, y2 + T * 0.25 - colH, colW * 2, colH);
+              ctx.fill();
+              ctx.restore();
+              // Dấu cộng xanh + cánh hoa bay lên
+              for (let k = 0; k < 9; k++) {
+                const phase = (q * 1.15 + k / 9) % 1;
+                const ox = Math.sin(k * 2.3 + phase * 5) * T * 0.26;
+                const cy2 = y2 + T * 0.1 - phase * T * 0.95;
+                const a = Math.sin(phase * Math.PI) * env;
+                if (k % 2 === 0) {
+                  const arm = Math.max(3, T * 0.055);
+                  ctx.save();
+                  ctx.globalAlpha = a;
+                  ctx.strokeStyle = '#4ade80';
+                  ctx.lineWidth = Math.max(2, T * 0.03);
+                  ctx.beginPath();
+                  ctx.moveTo(x2 + ox - arm, cy2); ctx.lineTo(x2 + ox + arm, cy2);
+                  ctx.moveTo(x2 + ox, cy2 - arm); ctx.lineTo(x2 + ox, cy2 + arm);
+                  ctx.stroke();
+                  ctx.restore();
+                } else {
+                  xqDrawPetal(x2 + ox, cy2, T * 0.11, T * 0.065, k + phase * 4, '#fbcfe8', a);
+                }
+              }
             }
           } else if (ef.type === 'ring') {
             const cx = boardOffsetX + (ef.x1 + 0.5) * tileSize;
@@ -3320,7 +5630,7 @@
           ctx.restore();
 
           if (ef.life >= ef.maxLife) {
-            if (ef.type === 'guanyuAirCombo') {
+            if (ef.type === 'guanyuAirCombo' || ef.type === 'xiaoqiaoLotus' || ef.type === 'xiaoqiaoSkill' || ef.type === 'zhugeSkill' || ef.type === 'zhaoYunSpearCombo') {
               [ef.attacker, ef.target].forEach((unit) => {
                 if (!unit) return;
                 unit.visualOffsetX = 0;
@@ -3336,8 +5646,8 @@
         // Chữ nổi sát thương / hồi máu / XP
         for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
           const ft = state.floatingTexts[i];
-          ft.life += 0.016;
-          ft.y += ft.vy * 0.016;
+          ft.life += frameDt;
+          ft.y += ft.vy * frameDt;
           ft.alpha = Math.max(0, 1 - ft.life / ft.maxLife);
 
           const px = boardOffsetX + ft.x * tileSize;
@@ -3371,8 +5681,17 @@
         c.closePath();
       }
 
+      // Thời gian thực giữa hai khung hình (giây) để animation chạy đúng tốc độ trên máy chậm lẫn máy 144Hz.
+      let frameDt = 0.016;
+      let lastFrameMs = performance.now();
+
       function renderLoop() {
-        state.animTime += 0.016;
+        {
+          const nowMs = performance.now();
+          frameDt = Math.max(0.006, Math.min(0.05, (nowMs - lastFrameMs) / 1000));
+          lastFrameMs = nowMs;
+        }
+        state.animTime += frameDt;
         const stage = getCurrentStage();
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -3381,14 +5700,10 @@
           ctx.save();
           state._shakeSaved = true;
           ctx.translate((Math.random() - 0.5) * strength, (Math.random() - 0.5) * strength);
-          state.screenShake = Math.max(0, state.screenShake - 0.016);
+          state.screenShake = Math.max(0, state.screenShake - frameDt);
         }
 
-        for (let y = 0; y < stage.rows; y++) {
-          for (let x = 0; x < stage.cols; x++) {
-            drawTerrainTile(x, y, stage.terrainGrid[y][x], state.animTime);
-          }
-        }
+        drawTerrain(stage, state.animTime);
 
         drawHighlights(state.animTime);
 
@@ -3531,6 +5846,7 @@
 
       document.getElementById('endTurnBtn').addEventListener('click', function () {
         if (state.phase === 'player') {
+          playUiSound('confirm');
           startEnemyTurn();
         }
       });
@@ -3553,12 +5869,14 @@
         const attacker = state.units.find((u) => u.uid === state.pendingAction.attackerId && u.hp > 0);
         const target = state.units.find((u) => u.uid === state.pendingAction.targetUid && u.hp > 0);
         if (attacker && target) {
+          playUiSound('confirm');
           beginConfirmedCombatAction(attacker, target, state.pendingAction.type === 'skill');
         }
       });
 
       document.getElementById('cancelTargetBtn').addEventListener('click', function () {
         if (state.actionInProgress) return;
+        playUiSound('click');
         state.pendingAction = null;
         document.getElementById('combatPreviewBox').classList.add('hidden');
       });
