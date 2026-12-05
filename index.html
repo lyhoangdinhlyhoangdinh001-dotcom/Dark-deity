@@ -102,6 +102,61 @@
       box-shadow: 0 1px 0 #4a2d99;
     }
 
+    .btn-sky {
+      background: linear-gradient(180deg, #7cc8ff 0%, #3b9be6 100%);
+      border: 2px solid #1f6db3;
+      box-shadow: 0 4px 0 #185a96;
+      color: #ffffff;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+    }
+    .btn-sky:hover:not(:disabled) {
+      filter: brightness(1.05);
+      transform: translateY(-1px);
+    }
+    .btn-sky:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #185a96;
+    }
+
+    .btn-pink {
+      background: linear-gradient(180deg, #ff9fcb 0%, #ec5f9f 100%);
+      border: 2px solid #b83a74;
+      box-shadow: 0 4px 0 #9c2e60;
+      color: #ffffff;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+    }
+    .btn-pink:hover:not(:disabled) {
+      filter: brightness(1.05);
+      transform: translateY(-1px);
+    }
+    .btn-pink:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #9c2e60;
+    }
+
+    .btn-slate {
+      background: linear-gradient(180deg, #8a9bb5 0%, #5a6b88 100%);
+      border: 2px solid #3b4963;
+      box-shadow: 0 4px 0 #2e3a50;
+      color: #ffffff;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+    }
+    .btn-slate:hover:not(:disabled) {
+      filter: brightness(1.05);
+      transform: translateY(-1px);
+    }
+    .btn-slate:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #2e3a50;
+    }
+
+    /* Nút đang bật (giữ trạng thái lún xuống) */
+    .btn-pressed {
+      transform: translateY(3px) !important;
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35) !important;
+      filter: brightness(0.94);
+    }
+
     .btn-cream {
       background: linear-gradient(180deg, #fffdf9 0%, #f5ead6 100%);
       border: 2px solid #d4be9a;
@@ -164,9 +219,14 @@
     </div>
   </div>
 
-  <!-- Phần đầu trang: Tên game, chọn ải chiến dịch, lượt đấu & nút kết thúc lượt -->
-  <header class="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-3 pb-2 relative z-40">
-    <div class="chibi-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+
+  <!-- Khu vực chính: Bản đồ chiến thuật + Bảng điều khiển / Thăng chức / Chỉ số -->
+  <main class="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-3 pb-6 flex-1">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- Cột trái: Bản đồ lưới chiến thuật & thanh thao tác kỹ năng -->
+      <section class="lg:col-span-8 lg:col-start-3 flex flex-col gap-3">
+        <!-- Thanh tên game: rộng bằng màn hình game -->
+        <div class="chibi-card relative z-40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <!-- Thương hiệu & Tiêu đề -->
       <div class="flex items-center gap-3">
         <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-300 via-rose-200 to-emerald-200 border-2 border-amber-500 flex items-center justify-center shadow-inner shrink-0">
@@ -204,6 +264,16 @@
           <span id="turnLabel">Lượt Ta • Hiệp 1</span>
         </div>
 
+        <button id="restartStageBtn" type="button" class="btn-violet px-3 py-2 rounded-xl text-xs font-extrabold" title="Chơi lại màn hiện tại">
+          Reset
+        </button>
+        <button id="profileToggleBtn" type="button" class="btn-pink px-3 py-2 rounded-xl text-xs font-extrabold" aria-pressed="false" title="Xem hồ sơ tướng đang chọn">
+          Hồ sơ
+        </button>
+        <button id="logToggleBtn" type="button" class="btn-slate px-3 py-2 rounded-xl text-xs font-extrabold" aria-pressed="false" title="Xem nhật ký chiến trường">
+          Nhật ký
+        </button>
+
         <!-- Menu System: chứa nút nhạc nền và âm lượng UI -->
         <div id="systemMenu" class="relative">
           <button id="systemMenuBtn" type="button" class="btn-cream px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold" aria-haspopup="true" aria-expanded="false" title="Cài đặt hệ thống">
@@ -224,13 +294,6 @@
         </div>
       </div>
     </div>
-  </header>
-
-  <!-- Khu vực chính: Bản đồ chiến thuật + Bảng điều khiển / Thăng chức / Chỉ số -->
-  <main class="w-full max-w-7xl mx-auto px-3 sm:px-6 pb-6 flex-1">
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-      <!-- Cột trái: Bản đồ lưới chiến thuật & thanh thao tác kỹ năng -->
-      <section class="lg:col-span-8 lg:col-start-3 flex flex-col gap-3">
         <div class="chibi-card p-2.5 sm:p-3.5">
           <!-- Canvas chiến thuật -->
           <div class="relative rounded-2xl overflow-hidden border-2 border-amber-300/80 bg-[#e8f5e9]">
@@ -260,12 +323,27 @@
               </div>
               <div id="battleLog" class="custom-scroll max-h-52 overflow-y-auto space-y-1 text-xs text-stone-700 pr-1"></div>
             </div>
+            <!-- Nút Chờ & End: góc dưới bên trái màn hình game -->
+            <div id="turnControls" style="position:absolute; left:8px; bottom:8px; z-index:25;" class="flex items-center gap-2">
+              <button id="undoMoveBtn" type="button" style="display:none" class="btn-sky px-3 py-2 rounded-xl text-xs font-extrabold">
+                Back
+              </button>
+          <button id="waitUnitBtn" type="button" class="btn-jade px-3 py-2 rounded-xl text-xs font-extrabold">
+            Chờ
+          </button>
+          <button id="endTurnBtn" type="button" class="btn-coral px-3 py-2 rounded-xl text-xs font-extrabold">
+            End
+          </button>
+            </div>
             <!-- Bảng xác nhận ra đòn: nổi ngay trên sàn đấu -->
             <div id="combatPreviewBox" class="hidden flex-col gap-2 p-2.5 rounded-2xl bg-white/95 border-2 border-amber-300 shadow-xl backdrop-blur-sm" style="position:absolute;left:8px;right:8px;bottom:8px;z-index:20;">
               <div id="combatPreviewText" class="text-[11px] sm:text-sm text-stone-800 space-y-0.5"></div>
               <div class="flex items-center gap-2">
                 <button id="confirmActionBtn" type="button" class="btn-coral flex-1 px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold">
                   Xác Nhận Ra Đòn
+                </button>
+                <button id="previewSkillBtn" type="button" class="btn-gold px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold">
+                  Skill
                 </button>
                 <button id="cancelTargetBtn" type="button" class="btn-cream px-3 py-2 rounded-xl text-xs sm:text-sm font-bold">
                   Hủy
@@ -275,7 +353,7 @@
           </div>
 
           <!-- Thanh hành động & dự đoán sát thương khi chọn tướng -->
-          <div id="actionBar" class="mt-3 pt-3 border-t border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div id="actionBar" style="display:none" class="mt-3 pt-3 border-t border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div id="selectedUnitSummary" style="display:none" class="flex items-center gap-3 min-w-0">
               <div class="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-lg shrink-0">
                 ⚔️
@@ -287,32 +365,14 @@
             </div>
 
             <div class="flex items-center gap-2 flex-wrap shrink-0 sm:ml-auto">
-              <button id="undoMoveBtn" type="button" style="display:none" class="btn-cream px-3 py-2 rounded-xl text-xs font-extrabold">
-                Back
-              </button>
               <button id="modeMoveBtn" type="button" style="display:none" class="btn-jade px-3 py-2 rounded-xl text-xs font-extrabold">
                 Di Chuyển
               </button>
               <button id="modeAttackBtn" type="button" style="display:none" class="btn-coral px-3 py-2 rounded-xl text-xs font-extrabold">
                 Tấn Công
               </button>
-              <button id="modeSkillBtn" type="button" class="btn-gold px-3 py-2 rounded-xl text-xs font-extrabold">
+              <button id="modeSkillBtn" type="button" style="display:none" class="btn-gold px-3 py-2 rounded-xl text-xs font-extrabold">
                 Skill
-              </button>
-              <button id="waitUnitBtn" type="button" class="btn-jade px-3 py-2 rounded-xl text-xs font-extrabold">
-                Chờ
-              </button>
-              <button id="endTurnBtn" type="button" class="btn-coral px-3 py-2 rounded-xl text-xs font-extrabold">
-                End
-              </button>
-              <button id="restartStageBtn" type="button" class="btn-violet px-3 py-2 rounded-xl text-xs font-extrabold" title="Chơi lại màn hiện tại">
-                Reset
-              </button>
-              <button id="profileToggleBtn" type="button" class="btn-cream px-3 py-2 rounded-xl text-xs font-extrabold" aria-pressed="false" title="Xem hồ sơ tướng đang chọn">
-                Hồ sơ
-              </button>
-              <button id="logToggleBtn" type="button" class="btn-cream px-3 py-2 rounded-xl text-xs font-extrabold" aria-pressed="false" title="Xem nhật ký chiến trường">
-                Nhật ký
               </button>
             </div>
           </div>
@@ -366,32 +426,40 @@
       // 1. DỮ LIỆU CỐT LÕI: LOẠI VŨ KHÍ / NGUYÊN TỐ, ĐỊA HÌNH, TƯỚNG & MÀN CHƠI
       // =========================================================================
 
-      // Tam giác khắc chế vũ khí/pháp thuật:
-      // 'blade' (Thương/Kiếm) > 'ranged' (Cung/Kỵ) > 'fan' (Quạt/Pháp) > 'blade'
+      // Vòng khắc chế 4 loại vũ khí (mỗi loại khắc 1 loại, bị 1 loại khắc):
+      // 'sword' (Kiếm) > 'bow' (Cung) > 'fan' (Quạt) > 'spear' (Thương) > 'sword'
       const WEAPON_META = {
-        blade: {
-          name: 'Thương / Kiếm',
-          short: 'Kiếm·Thương',
+        sword: {
+          name: 'Kiếm',
+          short: 'Kiếm',
           color: '#e11d48',
           bg: 'bg-rose-100 text-rose-800 border-rose-300',
-          beats: 'ranged',
-          losesTo: 'fan'
+          beats: 'bow',
+          losesTo: 'spear'
         },
-        ranged: {
-          name: 'Cung / Kỵ',
-          short: 'Cung·Kỵ',
+        bow: {
+          name: 'Cung',
+          short: 'Cung',
           color: '#0284c7',
           bg: 'bg-sky-100 text-sky-800 border-sky-300',
           beats: 'fan',
-          losesTo: 'blade'
+          losesTo: 'sword'
         },
         fan: {
-          name: 'Quạt / Pháp Thuật',
-          short: 'Quạt·Pháp',
+          name: 'Quạt',
+          short: 'Quạt',
           color: '#7c3aed',
           bg: 'bg-violet-100 text-violet-800 border-violet-300',
-          beats: 'blade',
-          losesTo: 'ranged'
+          beats: 'spear',
+          losesTo: 'bow'
+        },
+        spear: {
+          name: 'Thương',
+          short: 'Thương',
+          color: '#d97706',
+          bg: 'bg-amber-100 text-amber-800 border-amber-300',
+          beats: 'sword',
+          losesTo: 'fan'
         }
       };
 
@@ -498,7 +566,7 @@
           name: 'Triệu Vân',
           title: 'Bạch Mã Ngân Thương',
           faction: 'player',
-          weapon: 'blade',
+          weapon: 'spear',
           hairColor: '#2b3344',
           outfitColor: '#f8fafc',
           accentColor: '#38bdf8',
@@ -542,7 +610,7 @@
           name: 'Quan Vũ',
           title: 'Võ Thánh Thanh Long',
           faction: 'player',
-          weapon: 'blade',
+          weapon: 'sword',
           hairColor: '#27201c',
           outfitColor: '#16a34a',
           accentColor: '#facc15',
@@ -625,6 +693,52 @@
             targetType: 'enemy_buff_allies'
           }
         }
+        ,{
+          id: 'huangzhong',
+          name: 'Hoàng Trung',
+          title: 'Lão Tướng Kỵ Cung',
+          faction: 'player',
+          weapon: 'bow',
+          mounted: true,
+          mountColor: '#8b5a2b',
+          hairColor: '#d6d3d1',
+          outfitColor: '#dc2626',
+          accentColor: '#fcd34d',
+          weaponColor: '#b45309',
+          headgear: 'helm',
+          weaponProp: 'bow',
+          maxHp: 102,
+          atk: 30,
+          def: 13,
+          spd: 16,
+          eva: 14,
+          mov: 5,
+          range: 2,
+          level: 1,
+          xp: 0,
+          promoted: false,
+          promotionLevelReq: 2,
+          tier1Class: 'Kỵ Cung Thần Xạ',
+          tier2Class: 'Định Quân Thần Tiễn',
+          skill: {
+            name: 'Xuyên Dương Tiễn',
+            desc: 'Phóng mũi tên xuyên giáp gây 155% sát thương và làm suy yếu Thủ địch (-5 Thủ) 1 lượt.',
+            cooldownMax: 2,
+            powerMult: 1.55,
+            aoeRadius: 0,
+            debuffDef: 5,
+            targetType: 'enemy_single'
+          },
+          promotedSkill: {
+            name: 'Bách Bộ Thần Tiễn',
+            desc: 'Thần tiễn bách phát bách trúng gây 190% sát thương & giảm 9 Thủ của mục tiêu.',
+            cooldownMax: 2,
+            powerMult: 1.9,
+            aoeRadius: 0,
+            debuffDef: 9,
+            targetType: 'enemy_single'
+          }
+        }
       ];
 
       // Các màn chơi chiến dịch (lưới 8 cột x 6 hàng)
@@ -647,13 +761,14 @@
             { templateId: 'zhaoyun', x: 1, y: 2 },
             { templateId: 'guanyu',  x: 1, y: 4 },
             { templateId: 'xiaoqiao',x: 0, y: 4 },
-            { templateId: 'zhuge',   x: 0, y: 1 }
+            { templateId: 'zhuge',   x: 0, y: 1 },
+            { templateId: 'huangzhong', x: 1, y: 3 }
           ],
           enemies: [
             {
               name: 'Đạo Tặc Khăn Vàng',
               role: 'Khăn Vàng Đao Khách',
-              weapon: 'blade',
+              weapon: 'sword',
               hairColor: '#ca8a04',
               outfitColor: '#eab308',
               accentColor: '#713f12',
@@ -674,7 +789,7 @@
             {
               name: 'Cung Thủ Khăn Vàng',
               role: 'Cung Thủ Rừng Trúc',
-              weapon: 'ranged',
+              weapon: 'bow',
               hairColor: '#a16207',
               outfitColor: '#facc15',
               accentColor: '#854d0e',
@@ -733,13 +848,14 @@
             { templateId: 'zhaoyun', x: 1, y: 1 },
             { templateId: 'guanyu',  x: 1, y: 4 },
             { templateId: 'xiaoqiao',x: 0, y: 3 },
-            { templateId: 'zhuge',   x: 0, y: 2 }
+            { templateId: 'zhuge',   x: 0, y: 2 },
+            { templateId: 'huangzhong', x: 1, y: 2 }
           ],
           enemies: [
             {
               name: 'Kỵ Binh Thủy Trại',
               role: 'Thiết Kỵ Tiền Phong',
-              weapon: 'ranged',
+              weapon: 'bow',
               hairColor: '#1e3a8a',
               outfitColor: '#3b82f6',
               accentColor: '#fde047',
@@ -760,7 +876,7 @@
             {
               name: 'Hộ Vệ Thành Đá',
               role: 'Trọng Giáp Đao Sĩ',
-              weapon: 'blade',
+              weapon: 'sword',
               hairColor: '#374151',
               outfitColor: '#ef4444',
               accentColor: '#fcd34d',
@@ -781,7 +897,7 @@
             {
               name: 'Cung Nỏ Thủy Quân',
               role: 'Thiện Xạ Bờ Sen',
-              weapon: 'ranged',
+              weapon: 'bow',
               hairColor: '#0f766e',
               outfitColor: '#2dd4bf',
               accentColor: '#fef08a',
@@ -840,19 +956,20 @@
             { templateId: 'zhaoyun', x: 1, y: 1 },
             { templateId: 'guanyu',  x: 1, y: 4 },
             { templateId: 'xiaoqiao',x: 0, y: 3 },
-            { templateId: 'zhuge',   x: 0, y: 1 }
+            { templateId: 'zhuge',   x: 0, y: 1 },
+            { templateId: 'huangzhong', x: 1, y: 3 }
           ],
           enemies: [
             {
               name: 'Tướng Giáp Hổ Lao',
               role: 'Thiết Giáp Đại Tướng',
-              weapon: 'blade',
+              weapon: 'spear',
               hairColor: '#1f2937',
               outfitColor: '#dc2626',
               accentColor: '#fde047',
               weaponColor: '#e5e7eb',
               headgear: 'crest',
-              weaponProp: 'guandao',
+              weaponProp: 'spear',
               x: 6,
               y: 2,
               maxHp: 118,
@@ -867,7 +984,7 @@
             {
               name: 'Cung Kỵ Pháo Đài',
               role: 'Kỵ Cung Tinh Nhuệ',
-              weapon: 'ranged',
+              weapon: 'bow',
               hairColor: '#312e81',
               outfitColor: '#6366f1',
               accentColor: '#fcd34d',
@@ -888,7 +1005,7 @@
             {
               name: 'Cung Thủ Thành Cao',
               role: 'Thần Tiễn Pháo Đài',
-              weapon: 'ranged',
+              weapon: 'bow',
               hairColor: '#7c2d12',
               outfitColor: '#ea580c',
               accentColor: '#fef08a',
@@ -1295,6 +1412,8 @@
           weaponColor: tpl.weaponColor,
           headgear: tpl.headgear,
           weaponProp: tpl.weaponProp,
+          mounted: Boolean(tpl.mounted),
+          mountColor: tpl.mountColor || '#8b5a2b',
           x: spawnX,
           y: spawnY,
           renderX: spawnX,
@@ -1346,6 +1465,8 @@
           weaponColor: data.weaponColor,
           headgear: data.headgear,
           weaponProp: data.weaponProp,
+          mounted: Boolean(data.mounted),
+          mountColor: data.mountColor || '#8b5a2b',
           x: data.x,
           y: data.y,
           renderX: data.x,
@@ -1551,6 +1672,7 @@
         playUiSound('select');
 
         state.selectedUnitId = uid;
+        waitNearShown = false;
         state.pendingAction = null;
         document.getElementById('combatPreviewBox').classList.add('hidden');
 
@@ -1612,7 +1734,8 @@
         state.actionMode = mode;
         if (mode === 'move') {
           state.reachableTiles = computeReachableTiles(unit);
-          state.targetableTiles = [];
+          // Đứng yên vẫn có thể đánh: hiện luôn các địch trong tầm đánh thường
+          state.targetableTiles = computeTargetableTiles(unit, 'attack');
         } else {
           state.reachableTiles = [];
           state.targetableTiles = computeTargetableTiles(unit, mode);
@@ -1714,9 +1837,19 @@
         const stageNow = getCurrentStage();
         const targetInTopHalf = defender.y < stageNow.rows / 2;
         previewBox.style.top = targetInTopHalf ? 'auto' : '8px';
-        previewBox.style.bottom = targetInTopHalf ? '8px' : 'auto';
+        previewBox.style.bottom = targetInTopHalf ? '56px' : 'auto';
         previewBox.classList.remove('hidden');
         previewBox.classList.add('flex');
+
+        // Nút Skill trong bảng xác nhận: lún xuống khi đang xem trước bằng Skill
+        const previewSkillBtn = document.getElementById('previewSkillBtn');
+        if (previewSkillBtn) {
+          previewSkillBtn.classList.toggle('btn-pressed', !!isSkill);
+          previewSkillBtn.setAttribute('aria-pressed', isSkill ? 'true' : 'false');
+          const blocked = !isSkill && attacker.skillCooldown > 0;
+          previewSkillBtn.disabled = blocked;
+          previewSkillBtn.textContent = blocked ? 'Skill (' + attacker.skillCooldown + ')' : 'Skill';
+        }
       }
 
       // =========================================================================
@@ -2462,6 +2595,7 @@
         if (cancelBtn) cancelBtn.disabled = false;
         checkBattleOutcome();
         refreshAllUI();
+        scheduleAutoEndTurn();
         };
 
         if (isXiaoQiaoFanAttack) {
@@ -2627,6 +2761,7 @@
 
         if (state.actionMode === 'move') {
           state.reachableTiles = computeReachableTiles(hero);
+          state.targetableTiles = computeTargetableTiles(hero, 'attack');
         } else if (state.actionMode === 'attack' || state.actionMode === 'skill') {
           state.targetableTiles = computeTargetableTiles(hero, state.actionMode);
         }
@@ -2652,7 +2787,24 @@
           selectUnit(nextReady.uid, 'move');
         } else {
           refreshAllUI();
+          scheduleAutoEndTurn();
         }
+      }
+
+      // Khi tất cả tướng phe Ta còn sống đã hành động xong -> tự động kết thúc lượt
+      let autoEndTimer = null;
+      function scheduleAutoEndTurn() {
+        if (autoEndTimer || state.phase !== 'player') return;
+        const alive = state.units.filter((u) => u.faction === 'player' && u.hp > 0);
+        if (alive.length === 0 || !alive.every((u) => u.hasActed)) return;
+        autoEndTimer = window.setTimeout(function () {
+          autoEndTimer = null;
+          if (state.phase !== 'player' || state.actionInProgress) return;
+          const stillAlive = state.units.filter((u) => u.faction === 'player' && u.hp > 0);
+          if (stillAlive.length === 0 || !stillAlive.every((u) => u.hasActed)) return;
+          showToast('Tất cả tướng đã hành động — tự động kết thúc lượt.', 'info');
+          startEnemyTurn();
+        }, 800);
       }
 
       // =========================================================================
@@ -2879,8 +3031,54 @@
 
         renderActionBar();
         renderInspector();
+        placeProfileCard();
         renderRoster();
         renderLog();
+      }
+
+      // Đặt bảng Hồ Sơ vào góc ít che tướng nhất (tránh che tướng đang chọn & quân địch)
+      function placeProfileCard() {
+        const card = document.getElementById('unitInspectorCard');
+        if (!card || card.style.display === 'none') return;
+        const host = card.parentElement;
+        if (!host || !canvas.clientWidth) return;
+        const M = 8;
+        const hostRect = host.getBoundingClientRect();
+        const canvasRect = canvas.getBoundingClientRect();
+        const offX = canvasRect.left - hostRect.left;
+        const offY = canvasRect.top - hostRect.top;
+        const cw = card.offsetWidth;
+        const ch = card.offsetHeight;
+        const hw = host.clientWidth;
+        const hh = host.clientHeight;
+        const selected = getSelectedUnit();
+
+        // Thứ tự ưu tiên khi số tướng bị che bằng nhau: phải-trên, trái-trên, phải-dưới
+        const corners = [
+          { v: 'top', h: 'right', x: hw - M - cw, y: M },
+          { v: 'top', h: 'left', x: M, y: M },
+          { v: 'bottom', h: 'right', x: hw - M - cw, y: hh - M - ch }
+        ];
+
+        let best = null;
+        corners.forEach(function (c, idx) {
+          let score = idx * 0.1;
+          (state.units || []).forEach(function (u) {
+            if (u.hp <= 0) return;
+            const ux = offX + boardOffsetX + u.x * tileSize;
+            const uy = offY + boardOffsetY + u.y * tileSize;
+            const hit =
+              ux < c.x + cw && ux + tileSize > c.x &&
+              uy < c.y + ch && uy + tileSize > c.y;
+            if (hit) score += selected && u.uid === selected.uid ? 100 : 1;
+          });
+          if (!best || score < best.score) best = { score: score, c: c };
+        });
+
+        card.style.top = best.c.v === 'top' ? M + 'px' : 'auto';
+        card.style.bottom = best.c.v === 'bottom' ? M + 'px' : 'auto';
+        card.style.left = best.c.h === 'left' ? M + 'px' : 'auto';
+        card.style.right = best.c.h === 'right' ? M + 'px' : 'auto';
       }
 
       function renderActionBar() {
@@ -2894,7 +3092,7 @@
 
         if (!unit) {
           undoBtn.style.display = 'none';
-          skillBtn.style.outline = '';
+          skillBtn.classList.remove('btn-pressed');
           summaryEl.innerHTML = `
             <div class="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-lg shrink-0">⚔️</div>
             <div>
@@ -2937,8 +3135,8 @@
         waitBtn.disabled = !isInteractivePlayer || (unit.hasMoved && unit.hasActed);
 
         const skillActive = isInteractivePlayer && state.actionMode === 'skill';
-        skillBtn.style.outline = skillActive ? '3px solid #b45309' : '';
-        skillBtn.style.outlineOffset = skillActive ? '2px' : '';
+        skillBtn.classList.toggle('btn-pressed', !!skillActive);
+        skillBtn.setAttribute('aria-pressed', skillActive ? 'true' : 'false');
         skillBtn.textContent = unit.skillCooldown > 0 ? 'Skill (' + unit.skillCooldown + ')' : 'Skill';
       }
 
@@ -3635,8 +3833,11 @@
         const visualLift = unit.visualLift || 0;
         const visualAlpha = unit.visualAlpha === undefined ? 1 : unit.visualAlpha;
         const cx = boardOffsetX + (unit.renderX + visualX + 0.5) * tileSize;
-        const cy = boardOffsetY + (unit.renderY + visualY + 0.56 - visualLift) * tileSize + bob;
         const s = tileSize / 64; // hệ số tỉ lệ theo kích thước ô
+        // Tướng cưỡi ngựa: nâng người cưỡi lên để ngồi trên lưng ngựa
+        const mountLift = unit.mounted ? 6 * s : 0;
+        const gy = boardOffsetY + (unit.renderY + visualY + 0.56 - visualLift) * tileSize + bob;
+        const cy = gy - mountLift;
 
         ctx.save();
         ctx.globalAlpha *= visualAlpha;
@@ -3673,6 +3874,83 @@
         ctx.fill();
 
         const isFlash = unit.hitFlash > 0.05;
+
+        // Vẽ ngựa (hướng sang trái) phía sau người cưỡi
+        if (unit.mounted) {
+          const horseColor = isFlash ? '#ffffff' : (unit.mountColor || '#8b5a2b');
+          const maneColor = isFlash ? '#fff1f2' : '#3b2112';
+          ctx.save();
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = '#3b2818';
+          ctx.lineWidth = 1.8 * s;
+          // Đuôi
+          ctx.strokeStyle = maneColor;
+          ctx.lineWidth = 3.2 * s;
+          ctx.beginPath();
+          ctx.moveTo(cx + 19 * s, gy + 8 * s);
+          ctx.quadraticCurveTo(cx + 28 * s, gy + 11 * s, cx + 25 * s, gy + 22 * s);
+          ctx.stroke();
+          // Chân
+          ctx.strokeStyle = '#3b2818';
+          ctx.lineWidth = 3.6 * s;
+          [[-14, 16], [-8, 17], [9, 17], [15, 16]].forEach(function (leg) {
+            ctx.beginPath();
+            ctx.moveTo(cx + leg[0] * s, gy + 14 * s);
+            ctx.lineTo(cx + leg[0] * s + (leg[1] > 16 ? 1 : -1) * s, gy + 25 * s);
+            ctx.stroke();
+          });
+          // Thân ngựa
+          ctx.fillStyle = horseColor;
+          ctx.strokeStyle = '#3b2818';
+          ctx.lineWidth = 1.8 * s;
+          ctx.beginPath();
+          ctx.ellipse(cx, gy + 11 * s, 21 * s, 9 * s, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Cổ & đầu ngựa
+          ctx.beginPath();
+          ctx.moveTo(cx - 12 * s, gy + 5 * s);
+          ctx.lineTo(cx - 19 * s, gy - 7 * s);
+          ctx.lineTo(cx - 27 * s, gy - 4 * s);
+          ctx.lineTo(cx - 33 * s, gy + 5 * s);
+          ctx.lineTo(cx - 28 * s, gy + 9 * s);
+          ctx.lineTo(cx - 20 * s, gy + 6 * s);
+          ctx.lineTo(cx - 14 * s, gy + 14 * s);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Bờm & tai
+          ctx.fillStyle = maneColor;
+          ctx.beginPath();
+          ctx.moveTo(cx - 19 * s, gy - 7 * s);
+          ctx.lineTo(cx - 16 * s, gy - 11 * s);
+          ctx.lineTo(cx - 14 * s, gy + 3 * s);
+          ctx.lineTo(cx - 17 * s, gy + 1 * s);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(cx - 23 * s, gy - 5 * s);
+          ctx.lineTo(cx - 22 * s, gy - 11 * s);
+          ctx.lineTo(cx - 26 * s, gy - 6 * s);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Mắt ngựa
+          ctx.fillStyle = '#1e1b18';
+          ctx.beginPath();
+          ctx.arc(cx - 25 * s, gy - 1 * s, 1.3 * s, 0, Math.PI * 2);
+          ctx.fill();
+          // Yên ngựa
+          ctx.fillStyle = isFlash ? '#ffffff' : unit.accentColor;
+          ctx.strokeStyle = '#3b2818';
+          ctx.lineWidth = 1.4 * s;
+          roundRect(ctx, cx - 9 * s, gy + 1 * s, 18 * s, 5 * s, 2 * s);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
         const bodyColor = isFlash ? '#ffffff' : unit.outfitColor;
         const hairColor = isFlash ? '#fff1f2' : unit.hairColor;
 
@@ -3737,6 +4015,20 @@
           // Khăn mưu sĩ Gia Cát Lượng
           ctx.fillStyle = '#2563eb';
           roundRect(ctx, cx - 12 * s, cy - 23 * s, 24 * s, 6 * s, 3 * s);
+          ctx.fill();
+          ctx.stroke();
+        } else if (unit.headgear === 'helm') {
+          // Mũ giáp có chùm lông đỏ (kỵ tướng)
+          ctx.fillStyle = '#94a3b8';
+          roundRect(ctx, cx - 13 * s, cy - 22 * s, 26 * s, 7 * s, 3 * s);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.moveTo(cx - 2 * s, cy - 22 * s);
+          ctx.quadraticCurveTo(cx - 3 * s, cy - 31 * s, cx + 6 * s, cy - 30 * s);
+          ctx.quadraticCurveTo(cx + 2 * s, cy - 26 * s, cx + 3 * s, cy - 22 * s);
+          ctx.closePath();
           ctx.fill();
           ctx.stroke();
         } else if (unit.headgear === 'scarf') {
@@ -5743,6 +6035,67 @@
       let frameDt = 0.016;
       let lastFrameMs = performance.now();
 
+      // Cờ hiện nút Chờ cạnh tướng: bấm tướng lần 1 chỉ hiện tầm di chuyển, bấm lần 2 mới hiện nút Chờ
+      let waitNearShown = false;
+
+      // Nút Chờ nổi cạnh tướng đang chọn
+      const waitNearBtn = document.createElement('button');
+      waitNearBtn.id = 'waitNearBtn';
+      waitNearBtn.type = 'button';
+      waitNearBtn.textContent = 'Chờ';
+      waitNearBtn.className = 'btn-jade px-2.5 py-1 rounded-lg text-xs font-extrabold';
+      waitNearBtn.style.cssText = 'display:none; position:absolute; z-index:22; line-height:1.1;';
+      canvas.parentElement.appendChild(waitNearBtn);
+
+      waitNearBtn.addEventListener('click', function (evt) {
+        evt.stopPropagation();
+        finishCurrentUnitTurn();
+      });
+
+      function updateWaitNearBtn() {
+        const unit = getSelectedUnit();
+        const show =
+          unit && unit.faction === 'player' && state.phase === 'player' &&
+          waitNearShown && !state.actionInProgress && !(unit.hasMoved && unit.hasActed);
+        if (!show) {
+          if (waitNearBtn.style.display !== 'none') waitNearBtn.style.display = 'none';
+          return;
+        }
+        const stage = getCurrentStage();
+        const host = canvas.parentElement;
+        const hostRect = host.getBoundingClientRect();
+        const canvasRect = canvas.getBoundingClientRect();
+        const offX = canvasRect.left - hostRect.left + boardOffsetX;
+        const offY = canvasRect.top - hostRect.top + boardOffsetY;
+        waitNearBtn.style.display = '';
+        const bw = waitNearBtn.offsetWidth;
+        const bh = waitNearBtn.offsetHeight;
+
+        // Chọn phía có ô liền kề không phải địch/đồng minh/mục tiêu để không che thao tác
+        const sides = [
+          { dx: 1, dy: 0 }, { dx: -1, dy: 0 }, { dx: 0, dy: 1 }, { dx: 0, dy: -1 }
+        ];
+        let pick = sides[0];
+        for (let i = 0; i < sides.length; i++) {
+          const nx = unit.x + sides[i].dx;
+          const ny = unit.y + sides[i].dy;
+          if (nx < 0 || ny < 0 || nx >= stage.cols || ny >= stage.rows) continue;
+          if (getUnitAt(nx, ny)) continue;
+          if (state.targetableTiles.some((t) => t.x === nx && t.y === ny)) continue;
+          pick = sides[i];
+          break;
+        }
+
+        const ux = offX + (unit.renderX + 0.5) * tileSize;
+        const uy = offY + (unit.renderY + 0.5) * tileSize;
+        let x = ux + pick.dx * (tileSize * 0.5 + 4) - (pick.dx < 0 ? bw : pick.dx === 0 ? bw / 2 : 0);
+        let y = uy + pick.dy * (tileSize * 0.5 + 4) - (pick.dy < 0 ? bh : pick.dy === 0 ? bh / 2 : 0);
+        x = Math.max(2, Math.min(host.clientWidth - bw - 2, x));
+        y = Math.max(2, Math.min(host.clientHeight - bh - 2, y));
+        waitNearBtn.style.left = x + 'px';
+        waitNearBtn.style.top = y + 'px';
+      }
+
       function renderLoop() {
         {
           const nowMs = performance.now();
@@ -5751,6 +6104,7 @@
         }
         state.animTime += frameDt;
         const stage = getCurrentStage();
+        updateWaitNearBtn();
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         if (state.screenShake > 0) {
@@ -5820,33 +6174,45 @@
         const clickedUnit = getUnitAt(gx, gy);
         const selected = getSelectedUnit();
 
+        // Chạm lại ô cũ (trước khi di chuyển) trên sân -> quay lại như nút Back
+        if (
+          selected && selected.faction === 'player' &&
+          selected.hasMoved && !selected.hasActed && selected.prevPos &&
+          selected.prevPos.x === gx && selected.prevPos.y === gy && !clickedUnit &&
+          !state.pendingAction
+        ) {
+          undoMove();
+          return;
+        }
+
         // Nếu đang ở chế độ tấn công hoặc kỹ năng và chạm vào ô mục tiêu hợp lệ
-        if (selected && selected.faction === 'player' && !selected.hasActed && (state.actionMode === 'attack' || state.actionMode === 'skill')) {
+        if (selected && selected.faction === 'player' && !selected.hasActed && (state.actionMode === 'attack' || state.actionMode === 'skill' || state.actionMode === 'move')) {
           const isValidTarget = state.targetableTiles.some((t) => t.x === gx && t.y === gy);
           if (isValidTarget && clickedUnit && clickedUnit.faction === 'enemy') {
+            // Chế độ di chuyển: bấm địch trong tầm = đánh thường ngay tại chỗ
+            const atkType = state.actionMode === 'skill' ? 'skill' : 'attack';
             // Chạm lần 2 vào đúng mục tiêu đang xem trước -> xác nhận ra đòn
             if (
               state.pendingAction &&
               state.pendingAction.targetUid === clickedUnit.uid &&
-              state.pendingAction.type === state.actionMode
+              state.pendingAction.type === atkType
             ) {
-              beginConfirmedCombatAction(selected, clickedUnit, state.actionMode === 'skill');
+              beginConfirmedCombatAction(selected, clickedUnit, atkType === 'skill');
               return;
             }
-            showCombatPreview(selected, clickedUnit, state.actionMode === 'skill');
+            showCombatPreview(selected, clickedUnit, atkType === 'skill');
             return;
           }
         }
 
         // Nếu chạm vào tướng phe Ta -> chọn tướng đó
         if (clickedUnit && clickedUnit.faction === 'player') {
-          // Chạm lần 2 vào tướng đang hiện tầm di chuyển -> tắt tầm
-          if (
-            selected && selected.uid === clickedUnit.uid &&
-            state.actionMode === 'move' && state.reachableTiles.length > 0
-          ) {
+          // Chạm lần 2 vào đúng tướng đang chọn -> bật/tắt nút Chờ cạnh tướng (giữ nguyên tầm di chuyển)
+          const rangeHiddenUnmoved =
+            selected && state.actionMode === 'move' && state.reachableTiles.length === 0 && !selected.hasMoved;
+          if (selected && selected.uid === clickedUnit.uid && !rangeHiddenUnmoved) {
             playUiSound('click');
-            hideMoveRange();
+            waitNearShown = !waitNearShown;
             return;
           }
           selectUnit(clickedUnit.uid, 'move');
@@ -5871,6 +6237,23 @@
           return;
         }
 
+        // Mỗi lần bấm chỉ lùi 1 nhịp: nếu đang xem trước đòn đánh thì chỉ đóng bảng xem trước
+        if (state.pendingAction) {
+          playUiSound('click');
+          state.pendingAction = null;
+          document.getElementById('combatPreviewBox').classList.add('hidden');
+          return;
+        }
+
+        // Chuột trái vào ô trống trên sân khi tướng đã di chuyển (chưa ra đòn) -> quay lại như nút Back
+        if (
+          selected && selected.faction === 'player' &&
+          selected.hasMoved && !selected.hasActed && selected.prevPos && !clickedUnit
+        ) {
+          undoMove();
+          return;
+        }
+
         // Chạm ô trống ngoài tầm di chuyển -> ẩn preview và tắt tầm di chuyển
         state.pendingAction = null;
         document.getElementById('combatPreviewBox').classList.add('hidden');
@@ -5890,9 +6273,71 @@
         state.hoverTile = null;
       });
 
+      // Tắt bảng Hồ Sơ Danh Tướng khi bấm lên sàn đấu
+      function closeProfileCard() {
+        const card = document.getElementById('unitInspectorCard');
+        if (!card || card.style.display === 'none') return;
+        card.style.display = 'none';
+        const btn = document.getElementById('profileToggleBtn');
+        btn.setAttribute('aria-pressed', 'false');
+        btn.classList.remove('btn-pressed');
+      }
+
       canvas.addEventListener('click', function (evt) {
         const pos = getGridCoordsFromEvent(evt);
+        // Bấm vào tướng thì giữ bảng hồ sơ (chỉ cập nhật); bấm chỗ khác trên sân thì tắt
+        if (!(isInsideGrid(pos.x, pos.y) && getUnitAt(pos.x, pos.y))) closeProfileCard();
+        // Bấm lên sân (không trúng tướng) -> tắt nút Chờ cạnh tướng
+        if (!(isInsideGrid(pos.x, pos.y) && getUnitAt(pos.x, pos.y))) waitNearShown = false;
         handleTileClick(pos.x, pos.y);
+      });
+
+      // Chuột phải trên sân -> hiện nút End ngay tại vị trí chuột
+      const endContextBtn = document.createElement('button');
+      endContextBtn.id = 'endContextBtn';
+      endContextBtn.type = 'button';
+      endContextBtn.textContent = 'End';
+      endContextBtn.className = 'btn-coral px-4 py-2 rounded-xl text-xs font-extrabold';
+      endContextBtn.style.cssText = 'display:none; position:absolute; z-index:45;';
+      canvas.parentElement.appendChild(endContextBtn);
+
+      function hideEndContextBtn() {
+        endContextBtn.style.display = 'none';
+      }
+
+      canvas.addEventListener('contextmenu', function (evt) {
+        evt.preventDefault();
+        if (state.phase !== 'player' || state.actionInProgress) {
+          hideEndContextBtn();
+          return;
+        }
+        const host = canvas.parentElement;
+        const hostRect = host.getBoundingClientRect();
+        endContextBtn.style.display = '';
+        const bw = endContextBtn.offsetWidth;
+        const bh = endContextBtn.offsetHeight;
+        // Đặt nút ngay dưới con trỏ chuột, giữ trong khung sân
+        const x = Math.max(4, Math.min(hostRect.width - bw - 4, evt.clientX - hostRect.left - bw / 2));
+        const y = Math.max(4, Math.min(hostRect.height - bh - 4, evt.clientY - hostRect.top - bh / 2));
+        endContextBtn.style.left = x + 'px';
+        endContextBtn.style.top = y + 'px';
+      });
+
+      endContextBtn.addEventListener('click', function (evt) {
+        evt.stopPropagation();
+        hideEndContextBtn();
+        if (state.phase === 'player' && !state.actionInProgress) {
+          playUiSound('confirm');
+          startEnemyTurn();
+        }
+      });
+
+      // Bấm ở nơi khác hoặc nhấn Esc -> ẩn nút End
+      document.addEventListener('mousedown', function (evt) {
+        if (evt.target !== endContextBtn) hideEndContextBtn();
+      }, true);
+      document.addEventListener('keydown', function (evt) {
+        if (evt.key === 'Escape') hideEndContextBtn();
       });
 
       // Gắn các nút điều khiển
@@ -5939,8 +6384,7 @@
         const open = card.style.display === 'none';
         card.style.display = open ? '' : 'none';
         this.setAttribute('aria-pressed', open ? 'true' : 'false');
-        this.style.outline = open ? '3px solid #b45309' : '';
-        this.style.outlineOffset = open ? '2px' : '';
+        this.classList.toggle('btn-pressed', open);
         playUiSound('click');
         if (open) {
           const logEl = document.getElementById('battleLog');
@@ -5954,9 +6398,9 @@
         const open = card.style.display === 'none';
         card.style.display = open ? '' : 'none';
         this.setAttribute('aria-pressed', open ? 'true' : 'false');
-        this.style.outline = open ? '3px solid #b45309' : '';
-        this.style.outlineOffset = open ? '2px' : '';
+        this.classList.toggle('btn-pressed', open);
         playUiSound('click');
+        if (open) placeProfileCard();
       });
 
       document.getElementById('waitUnitBtn').addEventListener('click', function () {
@@ -5993,6 +6437,22 @@
         }
       });
 
+      // Nút Skill trong bảng xác nhận: đổi giữa đòn đánh thường <-> Skill lên cùng mục tiêu
+      document.getElementById('previewSkillBtn').addEventListener('click', function () {
+        if (!state.pendingAction || state.actionInProgress) return;
+        const attacker = state.units.find((u) => u.uid === state.pendingAction.attackerId && u.hp > 0);
+        const target = state.units.find((u) => u.uid === state.pendingAction.targetUid && u.hp > 0);
+        if (!attacker || !target) return;
+        const toSkill = state.pendingAction.type !== 'skill';
+        const mode = toSkill ? 'skill' : 'attack';
+        setActionMode(mode);
+        if (state.actionMode !== mode) return;
+        const valid = state.targetableTiles.some((t) => t.x === target.x && t.y === target.y);
+        if (valid) {
+          showCombatPreview(attacker, target, toSkill);
+        }
+      });
+
       document.getElementById('cancelTargetBtn').addEventListener('click', function () {
         if (state.actionInProgress) return;
         playUiSound('click');
@@ -6012,6 +6472,7 @@
 
       window.addEventListener('resize', function () {
         resizeCanvas();
+        placeProfileCard();
       });
 
       // Khởi chạy game
