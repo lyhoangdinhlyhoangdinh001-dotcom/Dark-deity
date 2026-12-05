@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tam Quốc Chibi: Chiến Ký Thần Thú</title>
+  <title>Tam Quốc Deity</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,7 +20,7 @@
     }
 
     .font-display {
-      font-family: 'Fredoka', 'Be Vietnam Pro', sans-serif;
+      font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
     /* Viền & bóng đổ phong cách thẻ bài / chiến thuật sáng sủa */
@@ -86,6 +86,22 @@
       box-shadow: 0 1px 0 #9e2f20;
     }
 
+    .btn-violet {
+      background: linear-gradient(180deg, #b79cff 0%, #8b63ee 100%);
+      border: 2px solid #5b3bb5;
+      box-shadow: 0 4px 0 #4a2d99;
+      color: #ffffff;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+    }
+    .btn-violet:hover:not(:disabled) {
+      filter: brightness(1.05);
+      transform: translateY(-1px);
+    }
+    .btn-violet:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #4a2d99;
+    }
+
     .btn-cream {
       background: linear-gradient(180deg, #fffdf9 0%, #f5ead6 100%);
       border: 2px solid #d4be9a;
@@ -149,7 +165,7 @@
   </div>
 
   <!-- Phần đầu trang: Tên game, chọn ải chiến dịch, lượt đấu & nút kết thúc lượt -->
-  <header class="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-3 pb-2">
+  <header class="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-3 pb-2 relative z-40">
     <div class="chibi-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <!-- Thương hiệu & Tiêu đề -->
       <div class="flex items-center gap-3">
@@ -162,14 +178,14 @@
         </div>
         <div>
           <div class="flex items-center gap-2 flex-wrap">
-            <h1 class="font-display text-lg sm:text-xl font-bold tracking-tight text-amber-950">
-              Tam Quốc Chibi: Chiến Ký Thần Thú
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-amber-950" style="font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;">
+              Tam Quốc Deity
             </h1>
-            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-300">
+            <span style="display:none" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-300">
               Tactical RPG
             </span>
           </div>
-          <p id="stageSubtitle" class="text-xs text-stone-600">
+          <p id="stageSubtitle" style="display:none" class="text-xs text-stone-600">
             Màn 1: Cổng Trúc Lâm — Đẩy lùi quân Khăn Vàng
           </p>
         </div>
@@ -183,27 +199,28 @@
           <button type="button" data-stage="2" class="stage-btn px-2.5 py-1 rounded-lg text-xs font-bold transition">Màn 3</button>
         </div>
 
-        <div id="turnBadge" class="px-3 py-1.5 rounded-xl bg-emerald-100 border-2 border-emerald-500 text-emerald-900 text-xs sm:text-sm font-extrabold flex items-center gap-1.5">
+        <div id="turnBadge" style="display:none" class="px-3 py-1.5 rounded-xl bg-emerald-100 border-2 border-emerald-500 text-emerald-900 text-xs sm:text-sm font-extrabold flex items-center gap-1.5">
           <span id="turnDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
           <span id="turnLabel">Lượt Ta • Hiệp 1</span>
         </div>
 
-        <button id="endTurnBtn" type="button" class="btn-gold px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold">
-          Kết Thúc Lượt
-        </button>
-
-        <button id="restartStageBtn" type="button" class="btn-cream px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold" title="Chơi lại màn hiện tại">
-          Chơi Lại
-        </button>
-        <button id="musicToggleBtn" type="button" class="btn-cream px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold" aria-pressed="false" title="Bật hoặc tắt nhạc nền">
-          ♫ Bật Nhạc
-        </button>
-        <div id="uiVolumeControl" class="btn-cream px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5" title="Tăng hoặc giảm âm lượng hiệu ứng UI">
-          <button id="uiSfxToggleBtn" type="button" class="leading-none hover:scale-105 transition" aria-pressed="true" title="Tắt hoặc mở nhanh âm thanh UI">
-            🔊 UI
+        <!-- Menu System: chứa nút nhạc nền và âm lượng UI -->
+        <div id="systemMenu" class="relative">
+          <button id="systemMenuBtn" type="button" class="btn-cream px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold" aria-haspopup="true" aria-expanded="false" title="Cài đặt hệ thống">
+            System
           </button>
-          <input id="uiVolumeSlider" type="range" min="0" max="150" step="5" value="100" aria-label="Âm lượng âm thanh UI" class="w-16 sm:w-20 accent-amber-600 cursor-pointer h-1.5" />
-          <span id="uiVolumeLabel" class="min-w-[34px] text-right text-[11px] font-extrabold text-amber-950">100%</span>
+          <div id="systemMenuPanel" style="display:none" class="chibi-card absolute right-0 top-full mt-2 p-2.5 flex flex-col gap-2 items-stretch w-max z-50">
+            <button id="musicToggleBtn" type="button" class="btn-cream px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold w-full" aria-pressed="false" title="Bật hoặc tắt nhạc nền">
+              ♫ Bật Nhạc
+            </button>
+            <div id="uiVolumeControl" class="btn-cream px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1.5" title="Tăng hoặc giảm âm lượng hiệu ứng UI">
+              <button id="uiSfxToggleBtn" type="button" class="leading-none hover:scale-105 transition" aria-pressed="true" title="Tắt hoặc mở nhanh âm thanh UI">
+                🔊 UI
+              </button>
+              <input id="uiVolumeSlider" type="range" min="0" max="150" step="5" value="100" aria-label="Âm lượng âm thanh UI" class="w-16 sm:w-20 accent-amber-600 cursor-pointer h-1.5" />
+              <span id="uiVolumeLabel" class="min-w-[34px] text-right text-[11px] font-extrabold text-amber-950">100%</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -213,32 +230,36 @@
   <main class="w-full max-w-7xl mx-auto px-3 sm:px-6 pb-6 flex-1">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
       <!-- Cột trái: Bản đồ lưới chiến thuật & thanh thao tác kỹ năng -->
-      <section class="lg:col-span-8 flex flex-col gap-3">
+      <section class="lg:col-span-8 lg:col-start-3 flex flex-col gap-3">
         <div class="chibi-card p-2.5 sm:p-3.5">
-          <!-- Thanh chú thích địa hình & khắc chế -->
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5 px-1 text-[11px] sm:text-xs text-stone-700">
-            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-              <span class="inline-flex items-center gap-1 bg-lime-100/80 border border-lime-300 px-2 py-0.5 rounded-full">
-                <span class="w-2.5 h-2.5 rounded-sm bg-lime-500 inline-block"></span> Đồng Bằng
-              </span>
-              <span class="inline-flex items-center gap-1 bg-emerald-100/80 border border-emerald-300 px-2 py-0.5 rounded-full">
-                <span class="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block"></span> Rừng Trúc (+Né/ thủ)
-              </span>
-              <span class="inline-flex items-center gap-1 bg-amber-100/80 border border-amber-300 px-2 py-0.5 rounded-full">
-                <span class="w-2.5 h-2.5 rounded-sm bg-amber-600 inline-block"></span> Thành Đá (+Thủ)
-              </span>
-              <span class="inline-flex items-center gap-1 bg-sky-100/80 border border-sky-300 px-2 py-0.5 rounded-full">
-                <span class="w-2.5 h-2.5 rounded-sm bg-sky-400 inline-block"></span> Đầm Sen (Tốn bước)
-              </span>
-            </div>
-            <div class="font-semibold text-amber-900 bg-amber-100/80 border border-amber-300 px-2.5 py-0.5 rounded-full">
-              Thương/Kiếm ▸ Cung/Kỵ ▸ Quạt/Pháp ▸ Thương/Kiếm
-            </div>
-          </div>
-
           <!-- Canvas chiến thuật -->
           <div class="relative rounded-2xl overflow-hidden border-2 border-amber-300/80 bg-[#e8f5e9]">
             <canvas id="battleCanvas"></canvas>
+            <!-- Thẻ chi tiết tướng đang chọn & nút Thăng Chức -->
+            <div id="unitInspectorCard" style="display:none; position:absolute; top:8px; right:8px; width:min(300px, 80%); max-height:calc(100% - 16px); overflow-y:auto; z-index:30;" class="chibi-card custom-scroll p-3">
+              <div class="flex items-center justify-between mb-2">
+                <h2 class="font-display text-base font-bold text-amber-950">Hồ Sơ Danh Tướng</h2>
+                <span id="unitFactionTag" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                  Phe Ta
+                </span>
+              </div>
+
+              <div id="inspectorContent" class="space-y-3">
+                <p class="text-xs text-stone-500">Chạm vào một nhân vật trên bản đồ để xem chỉ số, kỹ năng và thăng chức.</p>
+              </div>
+            </div>
+            <!-- Nhật ký chiến trường -->
+            <div id="battleLogCard" style="display:none; position:absolute; top:8px; left:8px; width:min(300px, 80%); z-index:30;" class="chibi-card p-3">
+              <div class="flex items-center justify-between mb-1.5">
+                <h2 class="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+                  Nhật Ký Chiến Trường
+                </h2>
+                <span id="enemyCountBadge" class="text-xs font-bold text-rose-700 bg-rose-100 border border-rose-200 px-2 py-0.5 rounded-full">
+                  Địch còn: 0
+                </span>
+              </div>
+              <div id="battleLog" class="custom-scroll max-h-52 overflow-y-auto space-y-1 text-xs text-stone-700 pr-1"></div>
+            </div>
             <!-- Bảng xác nhận ra đòn: nổi ngay trên sàn đấu -->
             <div id="combatPreviewBox" class="hidden flex-col gap-2 p-2.5 rounded-2xl bg-white/95 border-2 border-amber-300 shadow-xl backdrop-blur-sm" style="position:absolute;left:8px;right:8px;bottom:8px;z-index:20;">
               <div id="combatPreviewText" class="text-[11px] sm:text-sm text-stone-800 space-y-0.5"></div>
@@ -255,7 +276,7 @@
 
           <!-- Thanh hành động & dự đoán sát thương khi chọn tướng -->
           <div id="actionBar" class="mt-3 pt-3 border-t border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div id="selectedUnitSummary" class="flex items-center gap-3 min-w-0">
+            <div id="selectedUnitSummary" style="display:none" class="flex items-center gap-3 min-w-0">
               <div class="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-lg shrink-0">
                 ⚔️
               </div>
@@ -265,56 +286,44 @@
               </div>
             </div>
 
-            <div class="flex items-center gap-2 flex-wrap shrink-0">
-              <button id="modeMoveBtn" type="button" class="btn-jade px-3 py-2 rounded-xl text-xs font-extrabold">
+            <div class="flex items-center gap-2 flex-wrap shrink-0 sm:ml-auto">
+              <button id="undoMoveBtn" type="button" style="display:none" class="btn-cream px-3 py-2 rounded-xl text-xs font-extrabold">
+                Back
+              </button>
+              <button id="modeMoveBtn" type="button" style="display:none" class="btn-jade px-3 py-2 rounded-xl text-xs font-extrabold">
                 Di Chuyển
               </button>
-              <button id="modeAttackBtn" type="button" class="btn-coral px-3 py-2 rounded-xl text-xs font-extrabold">
+              <button id="modeAttackBtn" type="button" style="display:none" class="btn-coral px-3 py-2 rounded-xl text-xs font-extrabold">
                 Tấn Công
               </button>
               <button id="modeSkillBtn" type="button" class="btn-gold px-3 py-2 rounded-xl text-xs font-extrabold">
-                Kỹ Năng
+                Skill
               </button>
-              <button id="waitUnitBtn" type="button" class="btn-cream px-3 py-2 rounded-xl text-xs font-bold">
-                Chờ / Xong
+              <button id="waitUnitBtn" type="button" class="btn-jade px-3 py-2 rounded-xl text-xs font-extrabold">
+                Chờ
+              </button>
+              <button id="endTurnBtn" type="button" class="btn-coral px-3 py-2 rounded-xl text-xs font-extrabold">
+                End
+              </button>
+              <button id="restartStageBtn" type="button" class="btn-violet px-3 py-2 rounded-xl text-xs font-extrabold" title="Chơi lại màn hiện tại">
+                Reset
+              </button>
+              <button id="profileToggleBtn" type="button" class="btn-cream px-3 py-2 rounded-xl text-xs font-extrabold" aria-pressed="false" title="Xem hồ sơ tướng đang chọn">
+                Hồ sơ
+              </button>
+              <button id="logToggleBtn" type="button" class="btn-cream px-3 py-2 rounded-xl text-xs font-extrabold" aria-pressed="false" title="Xem nhật ký chiến trường">
+                Nhật ký
               </button>
             </div>
           </div>
 
         </div>
-
-        <!-- Nhật ký chiến trường -->
-        <div class="chibi-card p-3">
-          <div class="flex items-center justify-between mb-1.5">
-            <h2 class="text-xs font-extrabold uppercase tracking-wider text-amber-900">
-              Nhật Ký Chiến Trường
-            </h2>
-            <span id="enemyCountBadge" class="text-xs font-bold text-rose-700 bg-rose-100 border border-rose-200 px-2 py-0.5 rounded-full">
-              Địch còn: 0
-            </span>
-          </div>
-          <div id="battleLog" class="custom-scroll max-h-28 overflow-y-auto space-y-1 text-xs text-stone-700 pr-1"></div>
-        </div>
       </section>
 
       <!-- Cột phải: Danh sách Tướng, Chi tiết & Thăng Chức (Class Promotion) -->
-      <aside class="lg:col-span-4 flex flex-col gap-3">
-        <!-- Thẻ chi tiết tướng đang chọn & nút Thăng Chức -->
-        <div id="unitInspectorCard" class="chibi-card p-4">
-          <div class="flex items-center justify-between mb-2">
-            <h2 class="font-display text-base font-bold text-amber-950">Hồ Sơ Danh Tướng</h2>
-            <span id="unitFactionTag" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-              Phe Ta
-            </span>
-          </div>
-
-          <div id="inspectorContent" class="space-y-3">
-            <p class="text-xs text-stone-500">Chạm vào một nhân vật trên bản đồ hoặc chọn ở danh sách bên dưới để xem chỉ số, kỹ năng và thăng chức.</p>
-          </div>
-        </div>
-
+      <aside style="display:none" class="lg:col-span-4 flex flex-col gap-3">
         <!-- Danh sách đội hình phe Ta -->
-        <div class="chibi-card p-3.5">
+        <div id="rosterCard" style="display:none" class="chibi-card p-3.5">
           <div class="flex items-center justify-between mb-2.5">
             <h2 class="font-display text-sm font-bold text-amber-950">Đội Hình Tam Quốc (Phe Ta)</h2>
             <span class="text-[11px] font-semibold text-stone-500">Chạm để chọn</span>
@@ -388,14 +397,15 @@
 
       // Địa hình bản đồ:
       // 'plains'  : Đồng Bằng (tốn 1 bước, không cộng thủ/né)
-      // 'forest'  : Rừng Trúc (tốn 1 bước, +15 Né tránh, +12 Thủ)
-      // 'stone'   : Thành Đá / Cao Nguyên (tốn 1 bước, +22 Thủ)
-      // 'water'   : Đầm Sen / Sông Nhỏ (tốn 2 bước, -8 Né tránh)
+      // 'forest'  : Rừng Trúc (không thể bước vào, không cộng/trừ chỉ số)
+      // 'stone'   : Thành Đá / Cao Nguyên (không thể bước vào, không cộng/trừ chỉ số)
+      // 'water'   : Đầm Sen / Sông Nhỏ (không thể bước vào, không cộng/trừ chỉ số)
       const TERRAIN_INFO = {
         plains: {
           id: 'plains',
           name: 'Đồng Bằng',
           moveCost: 1,
+          passable: true,
           defBonus: 0,
           evaBonus: 0,
           baseColor: '#d9f09c',
@@ -406,8 +416,9 @@
           id: 'forest',
           name: 'Rừng Trúc',
           moveCost: 1,
-          defBonus: 12,
-          evaBonus: 15,
+          passable: false,
+          defBonus: 0,
+          evaBonus: 0,
           baseColor: '#b7ebb8',
           altColor: '#a2e0a4',
           borderColor: '#69bf6d'
@@ -416,7 +427,8 @@
           id: 'stone',
           name: 'Thành Đá',
           moveCost: 1,
-          defBonus: 22,
+          passable: false,
+          defBonus: 0,
           evaBonus: 0,
           baseColor: '#f5dfb8',
           altColor: '#ebd0a0',
@@ -425,9 +437,10 @@
         water: {
           id: 'water',
           name: 'Đầm Sen',
-          moveCost: 2,
+          moveCost: 1,
+          passable: false,
           defBonus: 0,
-          evaBonus: -8,
+          evaBonus: 0,
           baseColor: '#bfe9ff',
           altColor: '#a8dffb',
           borderColor: '#6abce8'
@@ -633,7 +646,7 @@
           playerSpawns: [
             { templateId: 'zhaoyun', x: 1, y: 2 },
             { templateId: 'guanyu',  x: 1, y: 4 },
-            { templateId: 'xiaoqiao',x: 0, y: 3 },
+            { templateId: 'xiaoqiao',x: 0, y: 4 },
             { templateId: 'zhuge',   x: 0, y: 1 }
           ],
           enemies: [
@@ -827,7 +840,7 @@
             { templateId: 'zhaoyun', x: 1, y: 1 },
             { templateId: 'guanyu',  x: 1, y: 4 },
             { templateId: 'xiaoqiao',x: 0, y: 3 },
-            { templateId: 'zhuge',   x: 0, y: 2 }
+            { templateId: 'zhuge',   x: 0, y: 1 }
           ],
           enemies: [
             {
@@ -1151,6 +1164,28 @@
 
       musicButton.addEventListener('click', toggleBackgroundMusic);
 
+      // Menu System (mở/đóng bảng nhạc nền + âm lượng UI)
+      (function setupSystemMenu() {
+        const menu = document.getElementById('systemMenu');
+        const btn = document.getElementById('systemMenuBtn');
+        const panel = document.getElementById('systemMenuPanel');
+        if (!menu || !btn || !panel) return;
+        function setOpen(open) {
+          panel.style.display = open ? 'flex' : 'none';
+          btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        }
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          setOpen(panel.style.display === 'none');
+        });
+        document.addEventListener('click', function (e) {
+          if (!menu.contains(e.target)) setOpen(false);
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') setOpen(false);
+        });
+      })();
+
       let toastTimeout = null;
       function showToast(message, tone = 'info') {
         const banner = document.getElementById('toastBanner');
@@ -1384,13 +1419,8 @@
         updateStageButtons();
         addLog('Bắt đầu ' + stage.name + '! Hãy sắp xếp đội hình và tấn công.', 'text-emerald-800 font-semibold');
 
-        // Tự động chọn tướng đầu tiên phe Ta
-        const firstPlayer = state.units.find((u) => u.faction === 'player' && u.hp > 0);
-        if (firstPlayer) {
-          selectUnit(firstPlayer.uid, 'move');
-        } else {
-          refreshAllUI();
-        }
+        // Đầu trận không tự chọn tướng nào, người chơi tự chọn
+        refreshAllUI();
         resizeCanvas();
       }
 
@@ -1462,6 +1492,8 @@
             if (occupant) continue;
 
             const tInfo = TERRAIN_INFO[getTerrainAt(nx, ny)];
+            // Địa hình không cho phép bước vào (Rừng Trúc, Thành Đá, Đầm Sen)
+            if (tInfo.passable === false) continue;
             const nextCost = curr.cost + tInfo.moveCost;
             if (nextCost <= maxMov) {
               const nKey = key(nx, ny);
@@ -1691,9 +1723,27 @@
       // 6. THỰC THI HÀNH ĐỘNG, HIỆU ỨNG, XP, LÊN CẤP & THĂNG CHỨC
       // =========================================================================
 
+      // Quay lại ô cũ sau khi di chuyển (chỉ khi tướng chưa ra đòn / chưa Chờ)
+      function undoMove() {
+        const unit = getSelectedUnit();
+        if (!unit || unit.faction !== 'player' || state.phase !== 'player') return;
+        if (state.actionInProgress) return;
+        if (!unit.hasMoved || unit.hasActed || !unit.prevPos) return;
+        playUiSound('click');
+        unit.x = unit.prevPos.x;
+        unit.y = unit.prevPos.y;
+        unit.prevPos = null;
+        unit.hasMoved = false;
+        state.pendingAction = null;
+        document.getElementById('combatPreviewBox').classList.add('hidden');
+        addLog(unit.name + ' quay lại vị trí cũ.');
+        setActionMode('move');
+      }
+
       function moveUnitTo(unit, destX, destY) {
         if (!unit || unit.hp <= 0 || unit.hasMoved) return;
         playUiSound('move');
+        unit.prevPos = { x: unit.x, y: unit.y };
         unit.x = destX;
         unit.y = destY;
         unit.hasMoved = true;
@@ -2788,7 +2838,7 @@
         } else {
           badge.textContent = '💫';
           title.textContent = 'Đội Hình Tạm Lui';
-          msg.textContent = 'Quân địch quá đông! Hãy tận dụng địa hình Rừng Trúc, khắc chế vũ khí và kỹ năng để lật ngược thế cờ.';
+          msg.textContent = 'Quân địch quá đông! Hãy tận dụng khắc chế vũ khí và kỹ năng để lật ngược thế cờ.';
           nextBtn.style.display = 'none';
         }
 
@@ -2840,8 +2890,11 @@
         const atkBtn = document.getElementById('modeAttackBtn');
         const skillBtn = document.getElementById('modeSkillBtn');
         const waitBtn = document.getElementById('waitUnitBtn');
+        const undoBtn = document.getElementById('undoMoveBtn');
 
         if (!unit) {
+          undoBtn.style.display = 'none';
+          skillBtn.style.outline = '';
           summaryEl.innerHTML = `
             <div class="w-10 h-10 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center text-lg shrink-0">⚔️</div>
             <div>
@@ -2876,12 +2929,17 @@
           </div>
         `;
 
+        undoBtn.style.display =
+          isInteractivePlayer && unit.hasMoved && !unit.hasActed && unit.prevPos ? '' : 'none';
         moveBtn.disabled = !isInteractivePlayer || unit.hasMoved;
         atkBtn.disabled = !isInteractivePlayer || unit.hasActed;
         skillBtn.disabled = !isInteractivePlayer || unit.hasActed || unit.skillCooldown > 0;
         waitBtn.disabled = !isInteractivePlayer || (unit.hasMoved && unit.hasActed);
 
-        skillBtn.textContent = unit.skillCooldown > 0 ? 'Kỹ Năng (' + unit.skillCooldown + ')' : 'Kỹ Năng';
+        const skillActive = isInteractivePlayer && state.actionMode === 'skill';
+        skillBtn.style.outline = skillActive ? '3px solid #b45309' : '';
+        skillBtn.style.outlineOffset = skillActive ? '2px' : '';
+        skillBtn.textContent = unit.skillCooldown > 0 ? 'Skill (' + unit.skillCooldown + ')' : 'Skill';
       }
 
       function renderInspector() {
@@ -2959,7 +3017,7 @@
               <div class="font-extrabold text-stone-900">${eff.atk}</div>
             </div>
             <div class="chibi-panel-soft p-2">
-              <div class="text-[10px] text-stone-500 font-semibold">Thủ (${escapeHtml(eff.terrainName)})</div>
+              <div class="text-[10px] text-stone-500 font-semibold">Thủ</div>
               <div class="font-extrabold text-stone-900">${eff.def}</div>
             </div>
             <div class="chibi-panel-soft p-2">
@@ -5738,9 +5796,22 @@
         return { x, y };
       }
 
+      // Tắt hiển thị tầm di chuyển (giữ nguyên tướng đang chọn)
+      function hideMoveRange() {
+        if (state.actionMode === 'move' && state.reachableTiles.length > 0) {
+          state.reachableTiles = [];
+          refreshAllUI();
+          return true;
+        }
+        return false;
+      }
+
       function handleTileClick(gx, gy) {
         if (state.actionInProgress) return;
-        if (!isInsideGrid(gx, gy)) return;
+        if (!isInsideGrid(gx, gy)) {
+          if (state.phase === 'player') hideMoveRange();
+          return;
+        }
         if (state.phase !== 'player') {
           showToast('Đang diễn ra lượt địch, vui lòng chờ!', 'info');
           return;
@@ -5769,6 +5840,15 @@
 
         // Nếu chạm vào tướng phe Ta -> chọn tướng đó
         if (clickedUnit && clickedUnit.faction === 'player') {
+          // Chạm lần 2 vào tướng đang hiện tầm di chuyển -> tắt tầm
+          if (
+            selected && selected.uid === clickedUnit.uid &&
+            state.actionMode === 'move' && state.reachableTiles.length > 0
+          ) {
+            playUiSound('click');
+            hideMoveRange();
+            return;
+          }
           selectUnit(clickedUnit.uid, 'move');
           return;
         }
@@ -5791,9 +5871,10 @@
           return;
         }
 
-        // Chạm ô trống ngoài tầm di chuyển -> ẩn preview
+        // Chạm ô trống ngoài tầm di chuyển -> ẩn preview và tắt tầm di chuyển
         state.pendingAction = null;
         document.getElementById('combatPreviewBox').classList.add('hidden');
+        hideMoveRange();
       }
 
       canvas.addEventListener('mousemove', function (evt) {
@@ -5836,8 +5917,46 @@
       });
 
       document.getElementById('modeSkillBtn').addEventListener('click', function () {
+        const u = getSelectedUnit();
+        // Bấm lần nữa khi đang chọn dùng Skill -> tắt Skill
+        if (u && u.faction === 'player' && state.phase === 'player' && state.actionMode === 'skill') {
+          if (u.hasMoved) {
+            setActionMode('attack');
+          } else {
+            setActionMode('move');
+          }
+          return;
+        }
         setActionMode('skill');
         warnIfNoTargets('skill');
+      });
+
+      document.getElementById('undoMoveBtn').addEventListener('click', undoMove);
+
+      // Nút Nhật ký: mở/đóng bảng Nhật Ký Chiến Trường trong màn hình game
+      document.getElementById('logToggleBtn').addEventListener('click', function () {
+        const card = document.getElementById('battleLogCard');
+        const open = card.style.display === 'none';
+        card.style.display = open ? '' : 'none';
+        this.setAttribute('aria-pressed', open ? 'true' : 'false');
+        this.style.outline = open ? '3px solid #b45309' : '';
+        this.style.outlineOffset = open ? '2px' : '';
+        playUiSound('click');
+        if (open) {
+          const logEl = document.getElementById('battleLog');
+          if (logEl) logEl.scrollTop = logEl.scrollHeight;
+        }
+      });
+
+      // Nút Hồ sơ: mở/đóng bảng Hồ Sơ Danh Tướng (tướng đang chọn)
+      document.getElementById('profileToggleBtn').addEventListener('click', function () {
+        const card = document.getElementById('unitInspectorCard');
+        const open = card.style.display === 'none';
+        card.style.display = open ? '' : 'none';
+        this.setAttribute('aria-pressed', open ? 'true' : 'false');
+        this.style.outline = open ? '3px solid #b45309' : '';
+        this.style.outlineOffset = open ? '2px' : '';
+        playUiSound('click');
       });
 
       document.getElementById('waitUnitBtn').addEventListener('click', function () {
